@@ -225,7 +225,9 @@ function TaskCard(props: { uid: string; depth: number }) {
   );
 
   return (
-    <View class="gap-2">
+    <View>
+      {/* 卡片与内联添加用一个 gap 容器；折叠区放外面，收起时零高不占间距 */}
+      <View class="gap-2">
       {/* 桌面端右键 / 手机端长按 → 应用自己的菜单 */}
       <ContextMenu
         margin={8}
@@ -292,13 +294,14 @@ function TaskCard(props: { uid: string; depth: number }) {
       <If when={inlineParent() === props.uid}>
         <InlineAddCard uid={props.uid} depth={props.depth + 1} />
       </If>
+      </View>
       <If when={hasKids()}>
         <Collapsible
           open={!t().collapsed}
           reveal
           revealSpring={{ stiffness: 380, damping: 34, mass: 0.9 }}
           content={
-            <View class="gap-2">
+            <View class="gap-2 pt-2">
               <Each of={kids()}>{(kid) => <TaskCard uid={kid().uid} depth={props.depth + 1} />}</Each>
             </View>
           }
