@@ -1,13 +1,14 @@
 // 统计页：区间切换、热力图、分类占比（环形图）、完成趋势（折线图）
-import { Scroll, Text, View } from "nsh";
+import { computed, Scroll, signal, Text, View } from "nsh";
 import { platform } from "nsh";
 import { Tooltip } from "nsh/base";
+import { Cell, Plot, PlotAxis } from "nsh/base/plot";
 import { DonutChart, LineChart } from "../charts";
 import {
   categoryColorValue, categoryCounts, liveTasks, periodHeatmap, periodLabel,
-  statsRange, tok, trendSeries, type Bucket,
+  statsRange, tok, trendSeries, type Bucket, yearHeatmapCells,
 } from "../model";
-import { Card, CONTENT_DESKTOP, CONTENT_PHONE, isWide, Segmented } from "../ui";
+import { alphaColor, Card, CONTENT_DESKTOP, CONTENT_PHONE, isWide, Segmented } from "../ui";
 
 const TIP = "rounded-lg border border-border bg-popover px-2.5 py-1 shadow-lg transition-opacity";
 // 同一枚主色，只改不透明度：0 级是很淡的底色（没有完成也保留方块），往逐级加深
@@ -24,8 +25,7 @@ function levelOf(count: number, max: number): number {
 }
 
 // 所有格子都渲染：无完成 / 未来的日子用淡色方块，悬停提示与环形图一致
-// fluid=true 时宽度撑满父容器（flex-1），用 aspectRatio 保持正方形——年视图靠它铺满卡片宽度
-function HeatCellView(props: { cell: () => HeatCell; max: () => number; size?: number; radius: number; fluid?: boolean }) {
+function HeatCellView(props: { cell: () => HeatCell; max: () => number; size?: number; radius: number }) {
   const c = () => props.cell();
   const lv = () => levelOf(c().count, props.max());
   const label = () => {
@@ -37,9 +37,7 @@ function HeatCellView(props: { cell: () => HeatCell; max: () => number; size?: n
     <View
       accessibilityLabel={`${c().key} 完成 ${c().count} 项`}
       style={{
-        ...(props.fluid
-          ? { width: "100%", aspectRatio: 1 }
-          : { width: props.size, height: props.size }),
+        width: props.size, height: props.size,
         borderRadius: props.radius,
         backgroundColor: tok("primary"), opacity: opacity(),
       }}
@@ -104,63 +102,126 @@ function Heatmap(props: { rows: () => HeatCell[][] }) {
 }
 
 // ---------- 当年：GitHub 贡献图风格，横轴按周（顶部标月份），纵轴星期（7 行） ----------
-// periodHeatmap("year") 是「每周一行 × 7 天」，转置成「每个星期一行 × 每周一格」
-const YEAR_GAP = 3;
+// 这一张用官方 Plot + Cell 画：三百多格在 Rust 侧一次画完，JS 侧不逐格渲染，
+// 悬停提示也是 Plot 自带的那一个浮层，不必给每格挂一个 Tooltip
 const YEAR_RADIUS = 2;
-const WEEK_LABEL_W = 13;
 
-function YearHeatmap(props: { weeks: () => HeatCell[][] }) {
-  const weeks = () => props.weeks();
-  const max = () => Math.max(1, ...weeks().reduce((a, row) => a.concat(row), [] as HeatCell[]).map((c) => c.count));
-  // 7 行（日→六），每行按周取同一星期几的格子：一行是一条横向的时间轴
-  const grid = (): { wd: string; cells: HeatCell[] }[] => {
-    const out: { wd: string; cells: HeatCell[] }[] = [];
-    WEEKDAYS.forEach((wd, i) => {
-      const row: HeatCell[] = [];
-      weeks().forEach((w) => row.push(w[i]));
-      out.push({ wd, cells: row });
-    });
-    return out;
+/** 一格在色阶上的档位：0 没有完成，1~4 越多越深，f 是还没到的日子 */
+type YearLevel = "0" | "1" | "2" | "3" | "4" | "f";
+
+interface YearRow {
+  x: string;        // 第几周（列）
+  y: string;        // 星期几（行）
+  lvl: YearLevel;   // 色阶档位
+  key: string;      // 日期键
+  count: number;    // 当天完成数
+}
+
+interface YearGrid {
+  rows: YearRow[];
+  weeks: number;          // 列数
+  xDomain: string[];
+  yDomain: string[];
+  monthTicks: number[];       // 每个月第一周所在的列
+  monthLabelByWeek: Record<string, string>;
+}
+
+/** 一年热力图的全部派生数据：一次算完，之后都是现成的 */
+function buildYearGrid(): YearGrid {
+  const cells = yearHeatmapCells();
+  const max = Math.max(1, ...cells.map((c) => c.count));
+  const weeks = cells.length ? Math.ceil(cells.length / 7) : 1;
+  const rows: YearRow[] = cells.map((c) => ({
+    x: String(c.week),
+    y: String(c.day),
+    lvl: (c.future ? "f" : String(levelOf(c.count, max))) as YearLevel,
+    key: c.key,
+    count: c.count,
+  }));
+  // 每个月落在哪一列：这一周里属于该月的第一天所在的那一列
+  // 只看本年的日子：第一周里可能带着上一年 12 月的几天，那几天不算 12 月的起点
+  const year = new Date().getFullYear();
+  const monthAt = new Map<number, number>();
+  cells.forEach((c) => {
+    if (!c.key || !c.key.startsWith(String(year))) return;
+    const m = Number(c.key.slice(5, 7));
+    if (!monthAt.has(m)) monthAt.set(m, c.week);
+  });
+  const entries = Array.from(monthAt.entries()).sort((a, b) => a[1] - b[1]);
+  const monthLabelByWeek: Record<string, string> = {};
+  entries.forEach(([m, w]) => { monthLabelByWeek[String(w)] = `${m}月`; });
+  return {
+    rows,
+    weeks,
+    xDomain: Array.from({ length: weeks }, (_, i) => String(i)),
+    yDomain: WEEKDAYS.map((_, i) => String(i)),
+    monthTicks: entries.map((e) => e[1]),
+    monthLabelByWeek,
   };
-  // 月份标签按 12 个月均匀排布在整条时间轴上方（用每周周四判定归属月份）
-  const months = (): string[] => {
-    const out: string[] = [];
-    let last = -1;
-    weeks().forEach((w) => {
-      const mid = w[3];
-      if (!mid || !mid.key) return;
-      const m = Number(mid.key.slice(5, 7));
-      if (m !== last) { out.push(`${m}月`); last = m; }
-    });
-    return out;
+}
+
+/** 色阶：同一枚主色的 5 档 + 一档给还没到的日子（和图例一一对应） */
+function yearPalette(): string[] {
+  const base = tok("primary");
+  return [...GREEN_STEPS.map((o) => alphaColor(base, o)), alphaColor(base, FUTURE_OPACITY)];
+}
+
+function YearHeatmap() {
+  // 派生数据算一次就存住：切页面、换数据都不会重算三百多格
+  const grid = computed(() => buildYearGrid());
+  const hovered = signal<number | null>(null);
+  const tipText = () => {
+    const i = hovered();
+    if (i === null) return "";
+    const r = grid().rows[i];
+    if (!r) return "";
+    if (!r.key) return "还没到的日子";
+    const p = r.key.split("-");
+    return `${Number(p[1])}月${Number(p[2])}日 · 完成 ${r.count} 项`;
   };
   return (
     <View class="gap-2 w-full">
-      <View class="flex-row">
-        <View style={{ width: WEEK_LABEL_W }} />
-        <View class="flex-1 flex-row justify-between">
-          {months().map((m) => (
-            <Text class="shrink-0 text-[9px] text-muted-foreground">{m}</Text>
-          ))}
-        </View>
-      </View>
-      <View class="w-full" style={{ gap: YEAR_GAP }}>
-        <Each of={grid()} key="index">
-          {(r) => (
-            <View class="flex-row items-center" style={{ gap: YEAR_GAP }}>
-              <Text class="shrink-0 text-[9px] text-muted-foreground" style={{ width: WEEK_LABEL_W }}>
-                {r().wd}
-              </Text>
-              <Each of={r().cells} key="index">
-                {(cell) => (
-                  <View class="flex-1 min-w-0">
-                    <HeatCellView cell={cell} max={max} radius={YEAR_RADIUS} fluid />
-                  </View>
-                )}
-              </Each>
+      {/* 上下左右各留一条空白：上边放月份、下边不放、左边放星期几，
+          坐标轴的标签就画在这些留白里（和 d3 的 margin 一个道理） */}
+      <View class="w-full pl-5 pt-5">
+        <Plot
+          data={grid().rows}
+          xScale={{ type: "band", domain: grid().xDomain, paddingInner: 0.25, paddingOuter: 0.125 }}
+          yScale={{ type: "band", domain: grid().yDomain, paddingInner: 0.25, paddingOuter: 0.125 }}
+          colorScale={{ type: "ordinal", domain: ["0", "1", "2", "3", "4", "f"], range: yearPalette() }}
+          class="w-full"
+          style={{ width: "100%", aspectRatio: grid().weeks / 7 }}
+          accessibilityLabel="当年每日完成热力图"
+          onHoverChange={({ index }) => hovered.set(index)}
+          tooltipPlacement="pointer"
+          tooltipOffset={8}
+          tooltipContent={
+            <View class="rounded-lg border border-border bg-popover px-2.5 py-1 shadow-lg">
+              <Text class="text-[11px] text-popover-foreground">{tipText()}</Text>
             </View>
-          )}
-        </Each>
+          }
+        >
+          <Cell
+            x="x"
+            y="y"
+            color="lvl"
+            cornerRadii={YEAR_RADIUS}
+            hoverCellClass="rounded-[2px] outline-2 outline-offset-1 outline-foreground"
+          />
+          {/* 上边是月份，左边是星期几；标签落在上面留出的空白里 */}
+          <PlotAxis
+            placement="top"
+            tickValues={grid().monthTicks}
+            format={(v) => grid().monthLabelByWeek[String(Math.round(Number(v)))] ?? ""}
+            labelClass="pb-1.5 text-[9px] text-muted-foreground"
+          />
+          <PlotAxis
+            placement="left"
+            tickValues={[1, 3, 5]}
+            format={(v) => WEEKDAYS[Math.round(Number(v))] ?? ""}
+            labelClass="pr-1.5 text-[9px] text-muted-foreground"
+          />
+        </Plot>
       </View>
       <Legend />
     </View>
@@ -217,7 +278,7 @@ export function StatsPage() {
             <Card class="flex-1" title="完成热力图">
               <View class={statsRange() === "year" ? "w-full" : "flex-1 justify-center"}>
                 <If when={statsRange() === "year"}>
-                  <YearHeatmap weeks={() => periodHeatmap("year")} />
+                  <YearHeatmap />
                 </If>
                 <If when={statsRange() !== "year"}>
                   <Heatmap rows={() => periodHeatmap(statsRange())} />

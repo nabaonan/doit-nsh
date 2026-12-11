@@ -73,6 +73,18 @@ export function withAlpha(color: string, alpha: number): string {
   return hex;
 }
 
+/** 同上，但写成 rgba()：色阶的每一步都要单独定透明度，rgba 更好读也好调 */
+export function alphaColor(color: string, alpha: number): string {
+  const hex = color.trim();
+  const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex);
+  if (!m) return hex;
+  const r = parseInt(m[1].slice(0, 2), 16);
+  const g = parseInt(m[1].slice(2, 4), 16);
+  const b = parseInt(m[1].slice(4, 6), 16);
+  const a = m[2] ? (parseInt(m[2], 16) / 255) * alpha : alpha;
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
 // ---------- 分类导航：官方 Tabs 胶囊，指示器是选中分类自己的颜色，切换时原生弹簧滑动 ----------
 // 选中的胶囊用「分类色淡底 + 同色文字」而不是实心彩底：
 // 内置色里的浅橙、浅绿配白字对比度不够，淡底反而让每个分类的颜色都读得清
@@ -244,6 +256,11 @@ export function Card(props: { title?: string; children: JSX.Element; class?: str
 // 官方：Tabs class="flex-row self-start gap-1 rounded-(--radius-lg) bg-muted p-1"
 //       indicatorClass="inset-y-1 rounded-(--radius) bg-background"（指示器即选中页的抬升面，颜色与选中态一致）
 // 这里把 self-start 改成 self-center：导航在顶栏里垂直居中，而不是顶到上沿
+//
+// 导航条的高度是算出来的：Tab 的 py-2（上下各 8）+ 文本行高 20 + Tabs 的 p-1（上下各 4）= 44
+// 顶栏右侧的完成度环按这个高度做，两者才在一条视线上；顶栏 60 高，左右各留 8 的空隙
+export const NAV_H = 44;
+
 export function NavTabs(props: { items: { key: string; label: string }[]; value: string; onChange: (v: string) => void }) {
   return (
     <Tabs

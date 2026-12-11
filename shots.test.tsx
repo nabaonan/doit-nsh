@@ -83,6 +83,11 @@ test("桌面：统计页（热力图 / 环形图 / 折线图）", async () => {
     await app.wait(800);
     await shot(app, "shots/desktop-stats-heat-hover.png");
   }
+
+  // 当年：GitHub 风格热力图（Plot + Cell 原生绘制）
+  await app.press("当年");
+  await app.wait(300);
+  await shot(app, "shots/desktop-stats-year.png");
 });
 
 test("桌面：内联添加子任务卡片", async () => {

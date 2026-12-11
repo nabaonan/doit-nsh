@@ -1,15 +1,15 @@
 // 设置页：外观、完成进度色、WebDAV 同步、关于
 import { Scroll, Text, View } from "nsh";
 import { Input } from "nsh/base";
-import { platform, signal } from "nsh";
+import { platform } from "nsh";
 import {
   progressColor, setThemeMode, syncOn, themeMode, toast, tok,
 } from "../model";
+import {
+  davDirty, davPass, davUrl, davUser, lastSyncText, probeDav,
+  syncNote, syncNow, syncState,
+} from "../sync";
 import { Button, Card, CONTENT_DESKTOP, CONTENT_PHONE, ICONS, PageTitle, Segmented, SwitchRow, Symbol } from "../ui";
-
-const davUrl = signal("https://dav.example.com/doit/");
-const davUser = signal("");
-const davPass = signal("");
 
 const COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 
@@ -17,6 +17,7 @@ const COLORS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 const FIELD = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 export function SettingsPage() {
+  const busy = () => syncState() === "syncing";
   return (
     <Scroll class="flex-1">
       <View class={`${platform.desktop === false ? CONTENT_PHONE : CONTENT_DESKTOP} py-5`}>
@@ -54,15 +55,61 @@ export function SettingsPage() {
           <SwitchRow label="启用同步" detail="通过 WebDAV 在多端之间同步" checked={syncOn()} onChange={(v) => syncOn.set(v)} />
           <View class="gap-2">
             <Text class="text-xs text-muted-foreground">服务器地址</Text>
-            <Input value={davUrl()} onChange={({ value }) => davUrl.set(value)} placeholder="https://dav.example.com/doit/" keyboardType="url" class={FIELD} />
+            <Input
+              value={davUrl()}
+              onChange={({ value }) => { davUrl.set(value); davDirty.set(true); }}
+              placeholder="https://dav.example.com/doit/"
+              accessibilityLabel="WebDAV 服务器地址"
+              keyboardType="url"
+              class={FIELD}
+            />
             <Text class="text-xs text-muted-foreground">账号</Text>
-            <Input value={davUser()} onChange={({ value }) => davUser.set(value)} placeholder="账号" autoCapitalize="none" class={FIELD} />
+            <Input
+              value={davUser()}
+              onChange={({ value }) => { davUser.set(value); davDirty.set(true); }}
+              placeholder="账号"
+              accessibilityLabel="WebDAV 账号"
+              autoCapitalize="none"
+              class={FIELD}
+            />
             <Text class="text-xs text-muted-foreground">密码</Text>
-            <Input value={davPass()} onChange={({ value }) => davPass.set(value)} placeholder="密码" masked autoCapitalize="none" class={FIELD} />
+            <Input
+              value={davPass()}
+              onChange={({ value }) => { davPass.set(value); davDirty.set(true); }}
+              placeholder="密码"
+              accessibilityLabel="WebDAV 密码"
+              masked
+              autoCapitalize="none"
+              class={FIELD}
+            />
           </View>
           <View class="flex-row gap-2">
-            <Button title="测试连接" onPress={() => toast("连接成功 · 远端可写 · 延迟 86ms")} />
-            <Button title="保存并同步" variant="primary" onPress={() => toast("已保存并同步 · 合并 0 条")} />
+            <Button
+              title="测试连接"
+              disabled={busy()}
+              onPress={async () => {
+                const r = await probeDav();
+                toast(r.message);
+              }}
+            />
+            <Button
+              title="保存并同步"
+              variant="primary"
+              disabled={busy()}
+              onPress={async () => {
+                const r = await syncNow();
+                toast(r.message);
+              }}
+            />
+          </View>
+          <View class="gap-1">
+            {/* 状态是真的：连接与同步的结果都写在这里，不是一句写死的提示 */}
+            <Text class={`text-xs ${syncState() === "error" ? "text-destructive" : "text-foreground"}`}>
+              {syncNote()}
+            </Text>
+            <Text class="text-[11px] text-muted-foreground">
+              {`上次同步：${lastSyncText()}${davDirty() ? " · 配置有改动，保存后生效" : ""}`}
+            </Text>
           </View>
         </Card>
 

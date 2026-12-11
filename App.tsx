@@ -1,8 +1,9 @@
 // doit × nsh —— 一套 TSX 代码，多端外壳
-import { mount, platform, Text, View } from "nsh";
+import { effect, mount, platform, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { page, toast, toastMessage, todayLabel, todayProgress, type Page } from "./src/model";
-import { NavTabs, Ring, ICONS, Symbol, GUTTER_DESKTOP } from "./src/ui";
+import { page, snap, toast, toastMessage, todayLabel, todayProgress, type Page } from "./src/model";
+import { NavTabs, Ring, ICONS, Symbol, GUTTER_DESKTOP, NAV_H } from "./src/ui";
+import { boot, scheduleLocalSave, syncNow, syncState, syncStatusText } from "./src/sync";
 import { CalendarPage } from "./src/pages/CalendarPage";
 import { SettingsPage } from "./src/pages/Settings";
 import { StatsPage } from "./src/pages/Stats";
@@ -42,16 +43,25 @@ function TopBar() {
         <NavTabs items={NAV.map((n) => ({ key: n.key, label: n.label }))} value={page()} onChange={(v) => page.set(v as Page)} />
         <View class="flex-1" />
         <View class="flex-row items-center gap-3">
+          {/* 同步状态是真的：显示上次同步的时间，点一下就同步 */}
           <View
-            role="button" onPress={() => toast("WebDAV 已同步 · 刚刚")}
+            role="button"
+            accessibilityLabel="WebDAV 同步状态"
+            onPress={() => { void syncNow().then((r) => toast(r.message)); }}
             class="px-2.5 py-1.5 rounded-full border border-border flex-row items-center gap-1.5"
           >
-            <Symbol icon={ICONS.cloud} size={13} class="text-muted-foreground" />
-            <Text class="text-xs text-muted-foreground">已同步</Text>
+            <Symbol
+              icon={ICONS.cloud}
+              size={13}
+              class={syncState() === "error" ? "text-destructive" : "text-muted-foreground"}
+            />
+            <Text class={`text-xs ${syncState() === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+              {syncStatusText()}
+            </Text>
           </View>
           <Text class="text-xs text-muted-foreground">{todayLabel()}</Text>
-          {/* 顶栏放 52pt 的环，环内够宽，百分比写在环心 */}
-          <Ring pct={todayProgress().pct} size={52} />
+          {/* 环和导航条一样高（NAV_H），顶栏上下各留 8 的空隙，不顶满也不溢出 */}
+          <Ring pct={todayProgress().pct} size={NAV_H} />
         </View>
       </View>
     </View>
@@ -94,6 +104,12 @@ function ToastOverlay() {
 
 function App() {
   const idiom = platform.idiom;
+  // 启动流程：读 WebDAV 配置、读本机快照、配好了就自动同步一次
+  void boot();
+  // 数据一变就落盘一次（合并写），换设备同步时远端拿到的就是最新的
+  effect(() => {
+    scheduleLocalSave(snap());
+  });
   if (idiom === "terminal") return <TuiPage />;
   if (idiom === "phone" || idiom === "mac") return <PhoneShell />;
   return <DesktopShell />;

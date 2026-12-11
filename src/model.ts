@@ -492,6 +492,48 @@ export function rangeDays(range: StatsRange): number {
   return periodBounds(range).days;
 }
 
+/** 当年热力图的一格：week 是第几周（列），day 是星期几（行，0 = 周日） */
+export interface YearCell {
+  week: number;
+  day: number;
+  key: string;     // 日期键 YYYY-MM-DD
+  count: number;   // 当天完成数
+  future: boolean; // 周期外 / 还没到的日子
+}
+
+/**
+ * 当年热力图：7 行（星期）× N 列（周）的扁平格子。
+ * 列从「1 月 1 日所在的那一周的周日」开始，所以第一列可能带上一年的几天，
+ * 最后一列可能不满 —— 两头都算 future，格子画得淡一些。
+ */
+export function yearHeatmapCells(): YearCell[] {
+  const map = completionIndex();
+  const { start, end } = periodBounds("year");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const first = new Date(start);
+  first.setDate(first.getDate() - first.getDay()); // 回到所在周的周日
+  const days = Math.round((end.getTime() - first.getTime()) / 86400000) + 1;
+  const weeks = Math.ceil(days / 7);
+  const out: YearCell[] = [];
+  for (let w = 0; w < weeks; w++) {
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(first);
+      day.setDate(first.getDate() + w * 7 + d);
+      const inRange = day >= start && day <= end;
+      const key = dateKey(day);
+      out.push({
+        week: w,
+        day: d,
+        key,
+        count: inRange ? (map.get(key) ?? 0) : 0,
+        future: !inRange || day > today,
+      });
+    }
+  }
+  return out;
+}
+
 /** 有完成记录的日期集合（月历打点用） */
 export function completedDates(): Set<string> {
   const s = new Set<string>();
