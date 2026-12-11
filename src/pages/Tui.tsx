@@ -3,7 +3,7 @@ import { signal, Text, View } from "nsh";
 import { Calendar } from "nsh/base";
 import {
   categoryColorValue, childrenOf, completedDates, dateKey, isTodayTask, liveTasks,
-  page, statsRange, todayLabel, todayProgress, tok, trendSeries, type Page,
+  page, periodLabel, statsRange, todayLabel, todayProgress, tok, trendSeries, type Page,
 } from "../model";
 import { ICONS, Symbol } from "../ui";
 
@@ -61,7 +61,7 @@ export function TuiPage() {
 
       <If when={page() === "stats"}>
         <View class="gap-1 pt-2">
-          <Text class="text-sm text-foreground">{`统计 · ${statsRange() === "week" ? "近一周" : statsRange() === "month" ? "近一月" : "近一年"} · 完成 ${series().reduce((s, b) => s + b.count, 0)} 项`}</Text>
+          <Text class="text-sm text-foreground">{`统计 · ${periodLabel(statsRange())} · 完成 ${series().reduce((s, b) => s + b.count, 0)} 项`}</Text>
           {series().slice(-12).map((b, i) => (
             <View class="flex-row gap-2">
               <Text class="text-xs text-muted-foreground">{b.label.padStart(4, " ")}</Text>

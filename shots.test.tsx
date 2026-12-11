@@ -1,7 +1,7 @@
 // 视觉回归：真实平台上把关键界面截图到 shots/
 // 无头运行（nsh test）下截图会失败，这里吞掉错误，只在 nsh test --target macos 时产出图片
 import { open, test } from "nsh/test";
-import { heatmapCells } from "./src/model";
+import { periodHeatmap } from "./src/model";
 
 async function shot(app: { screenshot: (p: string) => Promise<Uint8Array> }, path: string) {
   try {
@@ -77,7 +77,7 @@ test("桌面：统计页（热力图 / 环形图 / 折线图）", async () => {
   await shot(app, "shots/desktop-stats-donut-hover.png");
 
   // 悬停热力图格子：官方 Tooltip 应显示当天完成数
-  const cell = heatmapCells(8).find((c) => c.count > 0 && !c.future);
+  const cell = periodHeatmap("month").reduce((a, row) => a.concat(row), []).find((c) => c.count > 0 && !c.future);
   if (cell) {
     await app.hover(`label:${cell.key} 完成 ${cell.count} 项`);
     await app.wait(800);

@@ -4,7 +4,7 @@ import { platform } from "nsh";
 import { Tooltip } from "nsh/base";
 import { DonutChart, LineChart } from "../charts";
 import {
-  categoryColorValue, categoryCounts, heatmapCells, liveTasks, rangeDays,
+  categoryColorValue, categoryCounts, liveTasks, periodHeatmap, periodLabel,
   statsRange, tok, trendSeries, type Bucket,
 } from "../model";
 import { Card, CONTENT_DESKTOP, CONTENT_PHONE, isWide, Segmented } from "../ui";
@@ -12,6 +12,7 @@ import { Card, CONTENT_DESKTOP, CONTENT_PHONE, isWide, Segmented } from "../ui";
 const TIP = "rounded-md border border-border bg-popover px-2 py-1 shadow-md";
 // 单一绿色由浅到深：同一枚主色，只改不透明度，深浅即多少
 const GREEN_STEPS = [0.10, 0.30, 0.50, 0.72, 1];
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
 interface HeatCell { key: string; count: number; future: boolean }
 
@@ -21,8 +22,15 @@ function levelOf(count: number, max: number): number {
   return Math.min(4, Math.max(1, Math.ceil(r * 4)));
 }
 
-// ---------- 热力图：横轴是星期（日→六），纵轴是周，格子横向铺满卡片宽度 ----------
-function HeatCellView(props: { cell: () => HeatCell; max: () => number }) {
+// ---------- 热力图：横轴星期（日→六），纵轴周；格子恒为正方形、圆角 ----------
+// 边长 = min(卡片可用高度 ÷ 行数, 上限)：行数少时尽量撑满卡片高度，行数多（当年）则缩小；
+// 当年 53 行时会小于可读下限，此时保持下限并在卡内垂直滚动，格子始终是正方形。
+const GRID_H = 232; // 与并排的分类占比卡内容高度相当
+const CELL_MAX = 64;
+const CELL_MIN = 13; // 周六日视图下仍能看清的最小边长
+const GRID_GAP = 2;
+
+function HeatCellView(props: { cell: () => HeatCell; max: () => number; size: number }) {
   const c = () => props.cell();
   const lv = () => levelOf(c().count, props.max());
   const label = () => {
@@ -31,11 +39,10 @@ function HeatCellView(props: { cell: () => HeatCell; max: () => number }) {
   };
   return (
     <View
-      class="rounded-[4px] w-full"
+      class="rounded-md"
       accessibilityLabel={`${c().key} 完成 ${c().count} 项`}
-      // 宽度铺满所在列、高度固定：横向成条，既铺满卡片又不会撑得过高
       style={{
-        width: "100%", height: 20,
+        width: props.size, height: props.size,
         backgroundColor: tok("primary"),
         opacity: c().future ? 0 : GREEN_STEPS[lv()],
       }}
@@ -50,32 +57,26 @@ function HeatCellView(props: { cell: () => HeatCell; max: () => number }) {
   );
 }
 
-function Heatmap(props: { weeks: number }) {
-  const cells = () => heatmapCells(props.weeks);
-  const max = () => Math.max(1, ...cells().map((c) => c.count));
-  // 一行一周（周日 → 周六）：横轴固定是 7 个星期，纵轴是各周
-  const rows = () => {
-    const out: HeatCell[][] = [];
-    for (let w = 0; w < props.weeks; w++) out.push(cells().slice(w * 7, w * 7 + 7));
-    return out;
+function Heatmap(props: { rows: () => HeatCell[][] }) {
+  const rows = () => props.rows();
+  const max = () => Math.max(1, ...rows().reduce((a, row) => a.concat(row), [] as HeatCell[]).map((c) => c.count));
+  const size = () => {
+    const r = Math.max(1, rows().length);
+    return Math.max(CELL_MIN, Math.min(CELL_MAX, Math.floor((GRID_H - GRID_GAP * (r - 1)) / r)));
   };
   return (
-    <View class="gap-2">
-      <View class="flex-row gap-1.5">
-        {["日", "一", "二", "三", "四", "五", "六"].map((d) => (
-          <Text class="flex-1 text-center text-[10px] text-muted-foreground">{d}</Text>
+    <View class="gap-2 items-center">
+      <View class="flex-row justify-center" style={{ gap: GRID_GAP }}>
+        {WEEKDAYS.map((d) => (
+          <Text class="text-[10px] text-muted-foreground text-center" style={{ width: size() }}>{d}</Text>
         ))}
       </View>
-      <View class="gap-1.5">
+      <View style={{ gap: GRID_GAP }}>
         <Each of={rows()} key="index">
           {(row) => (
-            <View class="flex-row gap-1.5">
+            <View class="flex-row" style={{ gap: GRID_GAP }}>
               <Each of={row()} key="index">
-                {(cell) => (
-                  <View class="flex-1 min-w-0">
-                    <HeatCellView cell={cell} max={max} />
-                  </View>
-                )}
+                {(cell) => <HeatCellView cell={cell} max={max} size={size()} />}
               </Each>
             </View>
           )}
@@ -94,17 +95,17 @@ function Heatmap(props: { weeks: number }) {
 
 // ---------- 分类占比（环形图） ----------
 function CategoryDonut() {
-  const days = () => rangeDays(statsRange());
-  const slices = () => categoryCounts(days()).map((c) => ({
+  const slices = () => categoryCounts(statsRange()).map((c) => ({
     label: c.name,
     value: c.count,
     color: categoryColorValue(c.name),
   }));
+  const total = () => slices().reduce((s, c) => s + c.value, 0);
   return (
     <View class="gap-3">
       <DonutChart data={slices} />
       <Text class="text-[11px] text-muted-foreground text-center">
-        {`近 ${days()} 天完成 ${categoryCounts(days()).reduce((s, c) => s + c.count, 0)} 项`}
+        {`${periodLabel(statsRange())}完成 ${total()} 项`}
       </Text>
     </View>
   );
@@ -119,7 +120,7 @@ function Trend() {
     <View class="gap-2">
       <LineChart data={points} />
       <View class="flex-row items-center justify-between">
-        <Text class="text-[11px] text-muted-foreground">{`区间共完成 ${total()} 项`}</Text>
+        <Text class="text-[11px] text-muted-foreground">{`${periodLabel(statsRange())}共完成 ${total()} 项`}</Text>
         <Text class="text-[11px] text-muted-foreground">划过曲线看当天数值</Text>
       </View>
     </View>
@@ -127,21 +128,25 @@ function Trend() {
 }
 
 export function StatsPage() {
-  const weeks = () => (statsRange() === "year" ? 26 : statsRange() === "month" ? 8 : 2);
   return (
     <Scroll class="flex-1">
       <View class={`${platform.desktop === false ? CONTENT_PHONE : CONTENT_DESKTOP} py-5 gap-4`}>
         <Segmented
           value={statsRange()}
           onChange={(v) => statsRange.set(v)}
-          options={[{ key: "week", label: "近一周" }, { key: "month", label: "近一月" }, { key: "year", label: "近一年" }]}
+          options={[{ key: "week", label: "当周" }, { key: "month", label: "当月" }, { key: "year", label: "当年" }]}
         />
         {/* 宽屏并排、窄屏堆叠：官方 horizontalSizeClass（≥600pt 为 regular）是响应式的。
             两列都做 flex-col + 卡片 flex-1，让并排卡片等高对齐。 */}
         <View class={isWide() ? "flex-row gap-4 items-stretch" : "gap-4"}>
           <View class={isWide() ? "flex-1 min-w-0 flex-col" : ""}>
             <Card class="flex-1" title="完成热力图">
-              <View class="flex-1 justify-center"><Heatmap weeks={weeks()} /></View>
+              {/* 当年格子行多，限高并在卡内滚动；当周/当月内容不足则居中显示 */}
+      <Scroll class="flex-1" style={{ maxHeight: GRID_H + 40 }}>
+        <View class="justify-center" style={{ minHeight: GRID_H + 40 }}>
+          <Heatmap rows={() => periodHeatmap(statsRange())} />
+        </View>
+      </Scroll>
             </Card>
           </View>
           <View class={isWide() ? "flex-1 min-w-0 flex-col" : ""}>

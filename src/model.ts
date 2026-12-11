@@ -372,15 +372,44 @@ export function dailyCounts(days: number): Bucket[] {
   return out;
 }
 
+export type StatsRange = "week" | "month" | "year";
+
+/** 自然周期的起止（含首尾）：当周从周日算起、当月从 1 号算起、当年从 1 月 1 日算起 */
+export function periodBounds(range: StatsRange): { start: Date; end: Date; days: number } {
+  const t = new Date();
+  t.setHours(0, 0, 0, 0);
+  if (range === "week") {
+    const start = new Date(t);
+    start.setDate(start.getDate() - start.getDay());
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    return { start, end, days: 7 };
+  }
+  if (range === "month") {
+    const start = new Date(t.getFullYear(), t.getMonth(), 1);
+    const end = new Date(t.getFullYear(), t.getMonth() + 1, 0);
+    return { start, end, days: end.getDate() };
+  }
+  const start = new Date(t.getFullYear(), 0, 1);
+  const end = new Date(t.getFullYear(), 11, 31);
+  return { start, end, days: Math.round((end.getTime() - start.getTime()) / 86400000) + 1 };
+}
+
+/** 统计区间的中文叫法 */
+export function periodLabel(range: StatsRange): string {
+  return range === "week" ? "本周" : range === "month" ? "本月" : "今年";
+}
+
 /** 区间内各分类的完成数（从多到少） */
-export function categoryCounts(days: number): { name: string; count: number }[] {
-  const from = new Date();
-  from.setHours(0, 0, 0, 0);
-  from.setDate(from.getDate() - (days - 1));
+export function categoryCounts(range: StatsRange): { name: string; count: number }[] {
+  const { start, end } = periodBounds(range);
+  const to = new Date(end);
+  to.setHours(23, 59, 59, 999);
   const m = new Map<string, number>();
   liveTasks().forEach((t) => {
     if (!t.done || !t.completedAt) return;
-    if (new Date(t.completedAt) < from) return;
+    const d = new Date(t.completedAt);
+    if (d < start || d > to) return;
     m.set(t.category, (m.get(t.category) ?? 0) + 1);
   });
   return Array.from(m.entries())
@@ -388,27 +417,31 @@ export function categoryCounts(days: number): { name: string; count: number }[] 
     .sort((a, b) => b.count - a.count);
 }
 
-/** 趋势序列：近一周 / 近一月按天，近一年按月 */
-export function trendSeries(range: "week" | "month" | "year"): Bucket[] {
-  if (range !== "year") return dailyCounts(range === "week" ? 7 : 30);
-  const m = new Map<string, number>();
-  liveTasks().forEach((t) => {
-    if (!t.done || !t.completedAt) return;
-    const d = new Date(t.completedAt);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    m.set(key, (m.get(key) ?? 0) + 1);
-  });
-  const today = new Date();
+/** 趋势序列：当周/当月按天（自然周期），当年按本年 12 个月 */
+export function trendSeries(range: StatsRange): Bucket[] {
+  const map = completionIndex();
+  const { start, end } = periodBounds(range);
+  if (range !== "year") {
+    const out: Bucket[] = [];
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const key = dateKey(d);
+      out.push({ key, label: `${d.getMonth() + 1}/${d.getDate()}`, count: map.get(key) ?? 0 });
+    }
+    return out;
+  }
+  const y = new Date().getFullYear();
   const out: Bucket[] = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    out.push({ key, label: `${d.getMonth() + 1}月`, count: m.get(key) ?? 0 });
+  for (let month = 0; month < 12; month++) {
+    let count = 0;
+    for (let day = 1; day <= new Date(y, month + 1, 0).getDate(); day++) {
+      count += map.get(dateKey(new Date(y, month, day))) ?? 0;
+    }
+    out.push({ key: `${y}-${String(month + 1).padStart(2, "0")}`, label: `${month + 1}月`, count });
   }
   return out;
 }
 
-/** 热力图单元格：weeks 列 × 7 天（周日 → 周六），最后一列是本周 */
+/** 热力图单元格（视觉回归用例仍按周数取数）：weeks 周 × 7 天（周日 → 周六），最后一周是本周 */
 export function heatmapCells(weeks: number): { key: string; count: number; future: boolean }[] {
   const map = completionIndex();
   const today = new Date();
@@ -429,9 +462,34 @@ export function heatmapCells(weeks: number): { key: string; count: number; futur
   return out;
 }
 
+/** 自然周期的热力格子，按行分组（一行一周，7 列 = 周日 → 周六）。周期外的日子 future 为真、淡显 */
+export function periodHeatmap(range: StatsRange): { key: string; count: number; future: boolean }[][] {
+  const map = completionIndex();
+  const { start, end } = periodBounds(range);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const first = new Date(start);
+  first.setDate(first.getDate() - first.getDay()); // 回到所在周的周日
+  const rows: { key: string; count: number; future: boolean }[][] = [];
+  for (let d = new Date(first); d <= end; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() === 0) rows.push([]);
+    const inRange = d >= start && d <= end;
+    const key = dateKey(d);
+    rows[rows.length - 1].push({
+      key,
+      count: inRange ? (map.get(key) ?? 0) : 0,
+      future: !inRange || d > today,
+    });
+  }
+  // 末行补齐到 7 格，保证每行等宽
+  const last = rows[rows.length - 1];
+  while (last.length < 7) last.push({ key: "", count: 0, future: true });
+  return rows;
+}
+
 /** 区间对应的天数 */
-export function rangeDays(range: "week" | "month" | "year"): number {
-  return range === "week" ? 7 : range === "month" ? 30 : 365;
+export function rangeDays(range: StatsRange): number {
+  return periodBounds(range).days;
 }
 
 /** 有完成记录的日期集合（月历打点用） */
