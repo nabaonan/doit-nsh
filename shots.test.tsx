@@ -1,7 +1,7 @@
 // 视觉回归：真实平台上把关键界面截图到 shots/
 // 无头运行（nsh test）下截图会失败，这里吞掉错误，只在 nsh test --target macos 时产出图片
 import { open, test } from "nsh/test";
-import { periodHeatmap } from "./src/model";
+import { periodCells } from "./src/model";
 
 async function shot(app: { screenshot: (p: string) => Promise<Uint8Array> }, path: string) {
   try {
@@ -76,18 +76,26 @@ test("桌面：统计页（热力图 / 环形图 / 折线图）", async () => {
   await app.wait(200);
   await shot(app, "shots/desktop-stats-donut-hover.png");
 
-  // 悬停热力图格子：官方 Tooltip 应显示当天完成数
-  const cell = periodHeatmap("month").reduce((a, row) => a.concat(row), []).find((c) => c.count > 0 && !c.future);
-  if (cell) {
-    await app.hover(`label:${cell.key} 完成 ${cell.count} 项`);
-    await app.wait(800);
-    await shot(app, "shots/desktop-stats-heat-hover.png");
-  }
+  // 悬停热力图：格子上的白色描边 + Plot 自带的提示气泡（三种区间一套画法）
+  await app.hover("label:当月每日完成热力图");
+  await app.wait(400);
+  await shot(app, "shots/desktop-stats-heat-hover.png");
+
+  // 当周：同一套画法，只是格子少
+  await app.press("当周");
+  await app.wait(300);
+  await shot(app, "shots/desktop-stats-week.png");
+  await app.hover("label:当周每日完成热力图");
+  await app.wait(400);
+  await shot(app, "shots/desktop-stats-week-hover.png");
 
   // 当年：GitHub 风格热力图（Plot + Cell 原生绘制）
   await app.press("当年");
   await app.wait(300);
   await shot(app, "shots/desktop-stats-year.png");
+  await app.hover("label:当年每日完成热力图");
+  await app.wait(400);
+  await shot(app, "shots/desktop-stats-year-hover.png");
 });
 
 test("桌面：内联添加子任务卡片", async () => {

@@ -462,43 +462,41 @@ export function heatmapCells(weeks: number): { key: string; count: number; futur
   return out;
 }
 
-/** 自然周期的热力格子，按行分组（一行一周，7 列 = 周日 → 周六）。周期外的日子 future 为真、淡显 */
-export function periodHeatmap(range: StatsRange): { key: string; count: number; future: boolean }[][] {
+/** 热力图的一格：week 是第几周，day 是星期几（0 = 周日） */
+export interface HeatCell {
+  week: number;
+  day: number;
+  key: string;      // 日期键 YYYY-MM-DD
+  count: number;    // 当天完成数
+  future: boolean;  // 周期外 / 还没到的日子
+}
+
+/**
+ * 当周 / 当月的热力格子：一行一周（week），一列一天（day，周日 → 周六）。
+ * 周期外的日子与还没到的日子 future 为真，格子画得淡一些。
+ */
+export function periodCells(range: "week" | "month"): HeatCell[] {
   const map = completionIndex();
   const { start, end } = periodBounds(range);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const first = new Date(start);
   first.setDate(first.getDate() - first.getDay()); // 回到所在周的周日
-  const rows: { key: string; count: number; future: boolean }[][] = [];
+  const out: HeatCell[] = [];
+  let week = -1;
   for (let d = new Date(first); d <= end; d.setDate(d.getDate() + 1)) {
-    if (d.getDay() === 0) rows.push([]);
+    if (d.getDay() === 0) week += 1;
     const inRange = d >= start && d <= end;
     const key = dateKey(d);
-    rows[rows.length - 1].push({
+    out.push({
+      week,
+      day: d.getDay(),
       key,
       count: inRange ? (map.get(key) ?? 0) : 0,
       future: !inRange || d > today,
     });
   }
-  // 末行补齐到 7 格，保证每行等宽
-  const last = rows[rows.length - 1];
-  while (last.length < 7) last.push({ key: "", count: 0, future: true });
-  return rows;
-}
-
-/** 区间对应的天数 */
-export function rangeDays(range: StatsRange): number {
-  return periodBounds(range).days;
-}
-
-/** 当年热力图的一格：week 是第几周（列），day 是星期几（行，0 = 周日） */
-export interface YearCell {
-  week: number;
-  day: number;
-  key: string;     // 日期键 YYYY-MM-DD
-  count: number;   // 当天完成数
-  future: boolean; // 周期外 / 还没到的日子
+  return out;
 }
 
 /**
@@ -506,7 +504,7 @@ export interface YearCell {
  * 列从「1 月 1 日所在的那一周的周日」开始，所以第一列可能带上一年的几天，
  * 最后一列可能不满 —— 两头都算 future，格子画得淡一些。
  */
-export function yearHeatmapCells(): YearCell[] {
+export function yearHeatmapCells(): HeatCell[] {
   const map = completionIndex();
   const { start, end } = periodBounds("year");
   const today = new Date();
@@ -515,7 +513,7 @@ export function yearHeatmapCells(): YearCell[] {
   first.setDate(first.getDate() - first.getDay()); // 回到所在周的周日
   const days = Math.round((end.getTime() - first.getTime()) / 86400000) + 1;
   const weeks = Math.ceil(days / 7);
-  const out: YearCell[] = [];
+  const out: HeatCell[] = [];
   for (let w = 0; w < weeks; w++) {
     for (let d = 0; d < 7; d++) {
       const day = new Date(first);
