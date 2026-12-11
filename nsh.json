@@ -1,0 +1,36 @@
+{
+  "name": "doit",
+  "id": "com.nabaonan.doit",
+  "version": "1.0.0",
+  "build": 1,
+  "nsh": ">=0.7",
+  "theme": "theme.json",
+  "window": {
+    "title": "doit",
+    "defaultSize": {
+      "width": 1120,
+      "height": 760
+    },
+    "minSize": {
+      "width": 720,
+      "height": 520
+    }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "application": true,
+    "windows": true,
+    "statusBar": true
+  },
+  "dependencies": {
+    "nsh-icon": {
+      "github": "huacnlee/nsh-icon",
+      "version": "^0.2.2"
+    },
+    "nsh-icon-lucide": "^0.2.2"
+  }
+}
