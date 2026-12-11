@@ -2,7 +2,7 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { Calendar } from "nsh/base";
 import { categoryColorValue, completedDates, dateKey, liveTasks } from "../model";
-import { PageTitle, CONTENT_DESKTOP, CONTENT_PHONE, isWide, ICONS, Symbol } from "../ui";
+import { CONTENT_DESKTOP, CONTENT_PHONE, isWide, ICONS, Symbol } from "../ui";
 
 const selDate = signal<string | null>("2026-11-14");
 
@@ -46,7 +46,6 @@ export function CalendarPage(props: { phone: boolean }) {
   return (
     <Scroll class="flex-1">
       <View class={`${props.phone ? CONTENT_PHONE : CONTENT_DESKTOP} py-5 gap-4`}>
-        <PageTitle kicker="CALENDAR" title="月历" sub="有完成记录的日期带薄荷绿圆点" />
         <View class={isWide() ? "flex-row gap-5" : "gap-5"}>
           <View class={isWide() ? "w-[380px]" : ""}>
             {/* 完全照官方 Calendar 示例：class 给日历本身，headerClass / rowClass / itemClass 分区上样式 */}

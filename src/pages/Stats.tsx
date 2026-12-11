@@ -7,7 +7,7 @@ import {
   categoryColorValue, categoryCounts, heatmapCells, liveTasks, rangeDays,
   statsRange, tok, trendSeries, type Bucket,
 } from "../model";
-import { Card, CONTENT_DESKTOP, CONTENT_PHONE, isWide, PageTitle, Segmented } from "../ui";
+import { Card, CONTENT_DESKTOP, CONTENT_PHONE, isWide, Segmented } from "../ui";
 
 const TIP = "rounded-md border border-border bg-popover px-2 py-1 shadow-md";
 // 单一绿色由浅到深：同一枚主色，只改不透明度，深浅即多少
@@ -21,7 +21,7 @@ function levelOf(count: number, max: number): number {
   return Math.min(4, Math.max(1, Math.ceil(r * 4)));
 }
 
-// ---------- 热力图 ----------
+// ---------- 热力图：横轴是星期（日→六），纵轴是周，格子横向铺满卡片宽度 ----------
 function HeatCellView(props: { cell: () => HeatCell; max: () => number }) {
   const c = () => props.cell();
   const lv = () => levelOf(c().count, props.max());
@@ -31,10 +31,11 @@ function HeatCellView(props: { cell: () => HeatCell; max: () => number }) {
   };
   return (
     <View
-      class="rounded-[3px]"
+      class="rounded-[4px] w-full"
       accessibilityLabel={`${c().key} 完成 ${c().count} 项`}
+      // 宽度铺满所在列、高度固定：横向成条，既铺满卡片又不会撑得过高
       style={{
-        width: 13, height: 13,
+        width: "100%", height: 20,
         backgroundColor: tok("primary"),
         opacity: c().future ? 0 : GREEN_STEPS[lv()],
       }}
@@ -52,35 +53,35 @@ function HeatCellView(props: { cell: () => HeatCell; max: () => number }) {
 function Heatmap(props: { weeks: number }) {
   const cells = () => heatmapCells(props.weeks);
   const max = () => Math.max(1, ...cells().map((c) => c.count));
-  // 按列分组：一列一周（周日 → 周六），最后一列是本周
-  const columns = () => {
+  // 一行一周（周日 → 周六）：横轴固定是 7 个星期，纵轴是各周
+  const rows = () => {
     const out: HeatCell[][] = [];
     for (let w = 0; w < props.weeks; w++) out.push(cells().slice(w * 7, w * 7 + 7));
     return out;
   };
   return (
     <View class="gap-2">
-      <View class="flex-row gap-2">
-        <View class="justify-between py-0.5">
-          {["日", "一", "二", "三", "四", "五", "六"].map((d) => (
-            <Text class="text-[10px] text-muted-foreground" style={{ height: 13, width: 12 }}>{d}</Text>
-          ))}
-        </View>
-        <Scroll horizontal>
-          <View class="flex-row gap-1">
-            <Each of={columns()} key="index">
-              {(col) => (
-                <View class="gap-1">
-                  <Each of={col()} key="index">
-                    {(cell) => <HeatCellView cell={cell} max={max} />}
-                  </Each>
-                </View>
-              )}
-            </Each>
-          </View>
-        </Scroll>
+      <View class="flex-row gap-1.5">
+        {["日", "一", "二", "三", "四", "五", "六"].map((d) => (
+          <Text class="flex-1 text-center text-[10px] text-muted-foreground">{d}</Text>
+        ))}
       </View>
-      <View class="flex-row items-center gap-1">
+      <View class="gap-1.5">
+        <Each of={rows()} key="index">
+          {(row) => (
+            <View class="flex-row gap-1.5">
+              <Each of={row()} key="index">
+                {(cell) => (
+                  <View class="flex-1 min-w-0">
+                    <HeatCellView cell={cell} max={max} />
+                  </View>
+                )}
+              </Each>
+            </View>
+          )}
+        </Each>
+      </View>
+      <View class="flex-row items-center gap-1 pt-1">
         <Text class="text-[10px] text-muted-foreground">少</Text>
         {GREEN_STEPS.map((o, i) => (
           <View class="rounded-[3px]" style={{ width: 11, height: 11, backgroundColor: tok("primary"), opacity: o }} />
@@ -130,7 +131,6 @@ export function StatsPage() {
   return (
     <Scroll class="flex-1">
       <View class={`${platform.desktop === false ? CONTENT_PHONE : CONTENT_DESKTOP} py-5 gap-4`}>
-        <PageTitle kicker="STATISTICS" title="统计" sub="看看努力留下的痕迹" />
         <Segmented
           value={statsRange()}
           onChange={(v) => statsRange.set(v)}
@@ -144,7 +144,7 @@ export function StatsPage() {
               <View class="flex-1 justify-center"><Heatmap weeks={weeks()} /></View>
             </Card>
           </View>
-          <View class={isWide() ? "w-[320px] flex-col" : ""}>
+          <View class={isWide() ? "flex-1 min-w-0 flex-col" : ""}>
             <Card class="flex-1" title="分类占比"><CategoryDonut /></Card>
           </View>
         </View>
