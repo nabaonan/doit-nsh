@@ -27,6 +27,10 @@ const taskCat = signal("工作");
 const taskParent = signal<string | null>(null);
 const taskEditing = signal<string | null>(null);   // 非空 = 正在编辑某个任务
 
+// 桌面端行内编辑：直接在任务卡标题位置改，不弹框（手机端继续用 Sheet）
+const inlineEditUid = signal<string | null>(null);
+const inlineEditText = signal("");
+
 // 内联添加子任务：父任务正下方的那张卡片
 const inlineParent = signal<string | null>(null);
 const inlineTitle = signal("");
@@ -86,16 +90,29 @@ export function openNewTask(parentUid: string | null = null) {
   sheetNew.set(true);
 }
 
-/** 编辑已有任务 */
+/** 编辑已有任务：手机端弹 Sheet，桌面端直接在卡片里行内编辑 */
 function openEditTask(uid: string) {
   const t = taskByUid(uid);
   if (!t) return;
-  taskEditing.set(uid);
-  taskParent.set(null);
-  taskTitle.set(t.title);
-  taskPrio.set(t.priority);
-  taskCat.set(t.category);
-  sheetNew.set(true);
+  if (platform.desktop === false) {
+    taskEditing.set(uid);
+    taskParent.set(null);
+    taskTitle.set(t.title);
+    taskPrio.set(t.priority);
+    taskCat.set(t.category);
+    sheetNew.set(true);
+    return;
+  }
+  inlineEditUid.set(uid);
+  inlineEditText.set(t.title);
+}
+
+/** 行内编辑提交：只改标题，分类与优先级保持原值（右键菜单里另有入口可改） */
+function commitInlineEdit(uid: string) {
+  const title = inlineEditText().trim();
+  const t = taskByUid(uid);
+  if (title && t) editTask(uid, title, t.category, t.priority);
+  inlineEditUid.set(null);
 }
 
 function saveTask() {
@@ -157,19 +174,35 @@ function TaskCard(props: { uid: string; depth: number }) {
         disabled={hasKids()}
         onChange={() => toggleTask(props.uid)}
         indicatorClass="size-5 items-center justify-center rounded-md border-2 border-border transition-colors checked:border-primary checked:bg-primary disabled:border-muted-foreground/40"
-        indicator={<Symbol icon={ICONS.check} size={12} class="text-primary-foreground" />}
+        indicator={<If when={t().done}><Symbol icon={ICONS.check} size={12} class="text-primary-foreground" /></If>}
       />
-      {/* 左侧只有标题：垂直居中、字号放大，一眼看清今天做什么 */}
+      {/* 左侧只有标题：桌面右键编辑时原地变成输入框，未编辑时垂直居中、字号放大 */}
       <View class="flex-1 min-w-0 justify-center" onPress={() => hasKids() && toggleCollapse(props.uid)}>
-        <Text
-          class="text-[15px] font-semibold leading-snug"
-          style={{
-            color: t().done ? tok("muted-foreground") : tok("foreground"),
-            textDecorationLine: t().done ? "line-through" : "none",
-          }}
-        >
-          {t().title}
-        </Text>
+        <If when={inlineEditUid() === props.uid && !isPhone}>
+          <Input
+            value={inlineEditText()}
+            onChange={({ value }) => inlineEditText.set(value)}
+            onSubmit={() => commitInlineEdit(props.uid)}
+            onBlur={() => { if (inlineEditUid() === props.uid) commitInlineEdit(props.uid); }}
+            onKeyPress={({ key }) => { if (key === "Escape") inlineEditUid.set(null); }}
+            placeholder="待办标题"
+            accessibilityLabel="行内编辑待办"
+            autoFocus
+            selectTextOnFocus
+            class="h-8 w-full rounded-md border border-primary bg-background px-2 text-[15px] font-semibold text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </If>
+        <If when={inlineEditUid() !== props.uid || isPhone}>
+          <Text
+            class="text-[15px] font-semibold leading-snug"
+            style={{
+              color: t().done ? tok("muted-foreground") : tok("foreground"),
+              textDecorationLine: t().done ? "line-through" : "none",
+            }}
+          >
+            {t().title}
+          </Text>
+        </If>
       </View>
       {/* 右侧：分类、优先级、子任务数、进度环、折叠 */}
       <View class="flex-row items-center gap-2.5 shrink-0 pr-0.5">
@@ -179,10 +212,7 @@ function TaskCard(props: { uid: string; depth: number }) {
         </View>
         <PriorityBadge priority={t().priority} />
         <If when={hasKids()}>
-          <Text class="text-[11px] text-muted-foreground">{`${pg().done}/${pg().total}`}</Text>
-        </If>
-        <If when={hasKids()}>
-          <Ring pct={pg().pct} size={30} />
+          <Ring pct={pg().pct} size={44} />
         </If>
         <If when={hasKids()}>
           <View
@@ -258,11 +288,6 @@ function TaskCard(props: { uid: string; depth: number }) {
         <If when={!hasKids()}>
           <MenuItem class={MENU_ITEM} onSelect={() => toggleTask(props.uid)}>
             <Text class={MENU_TEXT}>{t().done ? "标记为未完成" : "标记为完成"}</Text>
-          </MenuItem>
-        </If>
-        <If when={hasKids()}>
-          <MenuItem class={MENU_ITEM} onSelect={() => toggleCollapse(props.uid)}>
-            <Text class={MENU_TEXT}>{t().collapsed ? "展开子任务" : "收起子任务"}</Text>
           </MenuItem>
         </If>
         <MenuSeparator class="my-1 h-px bg-border" />
@@ -460,15 +485,6 @@ function QuickAdd() {
         />
       </View>
       <CategorySelect value={quickCat()} onChange={(c) => quickCat.set(c)} />
-      <Button
-        title="添加"
-        variant="primary"
-        small
-        onPress={() => {
-          addTask(quickTitle(), quickCat(), quickPrio());
-          quickTitle.set("");
-        }}
-      />
     </View>
   );
 }

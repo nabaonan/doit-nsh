@@ -161,17 +161,17 @@ export function Segmented<T extends string>(props: {
 }
 
 // ---------- 完成进度环：官方 Plot + Arc 画的真环形（不是用 border 糊的） ----------
-// 环内放得下就写在里面；圆太小（<44pt）或文字放不下，就把百分比放到环右侧，避免挤压变形
+// 百分比始终写在环内；环越数字化，越能一眼看出完成度
 export function Ring(props: { pct: number; size?: number; color?: string }) {
   const s = props.size ?? 24;
   const color = () => props.color ?? tok("primary");
-  const inside = s >= 44;
+  // 字号按环直径缩放，小到 28pt 也能把「0%」放进环里
   const fontSize = Math.max(8, Math.round(s * 0.27));
-  const ring = (
-    <View class="relative" style={{ width: s, height: s }}>
+  return (
+    <View class="relative items-center justify-center shrink-0" style={{ width: s, height: s }}>
       <Plot
         data={[{ v: Math.min(100, Math.max(0, props.pct)), rest: Math.max(0, 100 - props.pct) }]}
-        class="w-full h-full"
+        class="absolute inset-0 w-full h-full"
         interactive={false}
       >
         {/* 底环 */}
@@ -187,21 +187,7 @@ export function Ring(props: { pct: number; size?: number; color?: string }) {
           style={{ fill: color() }}
         />
       </Plot>
-      <If when={inside}>
-        <View class="absolute inset-0 items-center justify-center">
-          <Text style={{ fontSize, fontWeight: "700", color: color(), fontVariant: ["tabular-nums"] }}>
-            {`${props.pct}%`}
-          </Text>
-        </View>
-      </If>
-    </View>
-  );
-  if (inside) return ring;
-  // 小圆环：数字放外面
-  return (
-    <View class="flex-row items-center gap-1.5">
-      {ring}
-      <Text style={{ fontSize: Math.max(10, fontSize), fontWeight: "700", color: color(), fontVariant: ["tabular-nums"] }}>
+      <Text style={{ fontSize, fontWeight: "700", color: color(), fontVariant: ["tabular-nums"] }}>
         {`${props.pct}%`}
       </Text>
     </View>
@@ -229,14 +215,14 @@ export function SwitchRow(props: { label: string; detail?: string; checked: bool
   );
 }
 
-// ---------- 优先级标签 ----------
+// ---------- 优先级标签：淡色底跟随优先级本身，文字用实色（不透明度与底不同） ----------
 export function PriorityBadge(props: { priority: Priority }) {
   const item = () => PRIORITIES.find((p) => p.key === props.priority) ?? PRIORITIES[0];
+  const color = () => tok(item().token);
   return (
     <If when={props.priority !== "none"}>
-      <View class="px-2 py-0.5 rounded-full flex-row items-center gap-1" style={{ backgroundColor: tok("secondary") }}>
-        <View class="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: tok(item().token) }} />
-        <Text class="text-[10px] font-semibold" style={{ color: tok(item().token) }}>{item().label}</Text>
+      <View class="px-2 py-0.5 rounded-full" style={{ backgroundColor: withAlpha(color(), 0.18) }}>
+        <Text class="text-[10px] font-semibold" style={{ color: color() }}>{item().label}</Text>
       </View>
     </If>
   );

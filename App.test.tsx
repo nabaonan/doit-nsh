@@ -70,14 +70,23 @@ test("右键添加子任务：在父任务下以内联卡片添加，分类继�
   expect(app.texts()).toContain("准备讲稿");
 });
 
-test("右键编辑待办可改标题", async () => {
+test("右键编辑待办：桌面行内改标题，不弹框", async () => {
   const app = await open("./App.tsx", { platform: "macos" });
   await app.rightClick("text:制作汇报 PPT");
   await app.press("text:编辑待办…");
-  await app.waitFor("text:编辑待办");
-  await app.type("label:待办标题", "制作汇报 PPT（改）");
-  await app.press("保存");
+  await app.waitFor("label:行内编辑待办");
+  expect(app.texts()).not.toContain("编辑待办");
+  await app.type("label:行内编辑待办", "制作汇报 PPT（改）");
+  await app.submit("label:行内编辑待办");
   await app.waitFor("text:制作汇报 PPT（改）");
+});
+
+test("桌面右键菜单不再有收起子任务", async () => {
+  const app = await open("./App.tsx", { platform: "macos" });
+  await app.rightClick("text:收集各部门数据");
+  await app.waitFor("text:添加子任务");
+  expect(app.texts()).not.toContain("收起子任务");
+  expect(app.texts()).not.toContain("展开子任务");
 });
 
 test("添加分类走对话框，并能设定颜色", async () => {
