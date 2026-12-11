@@ -1,12 +1,25 @@
 // 终端页：字符网格 + 键盘操作，四页与桌面/手机共享 signal 数据
-import { Text, View } from "nsh";
+import { signal, Text, View } from "nsh";
+import { Calendar } from "nsh/base";
 import {
-  childrenOf, isTodayTask, liveTasks, page, statsRange, todayLabel, todayProgress,
-  tok, trendSeries, type Page,
+  categoryColorValue, childrenOf, completedDates, dateKey, isTodayTask, liveTasks,
+  page, statsRange, todayLabel, todayProgress, tok, trendSeries, type Page,
 } from "../model";
+import { ICONS, Symbol } from "../ui";
 
 const PAGES: Page[] = ["today", "stats", "calendar", "settings"];
 const LABEL: Record<Page, string> = { today: "今日", stats: "统计", calendar: "月历", settings: "设置" };
+
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+const MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+// 终端里选中的日期；默认今天
+const selDate = signal<string | null>(dateKey(new Date()));
+
+function dateLabel(v: string | null): string {
+  if (!v) return "选一天";
+  const p = v.split("-");
+  return `${Number(p[1])}月${Number(p[2])}日`;
+}
 
 function Bar(props: { ch: string; n: number; color?: string }) {
   return <Text style={{ color: props.color ?? tok("primary") }}>{props.ch.repeat(Math.max(1, props.n))}</Text>;
@@ -19,7 +32,10 @@ export function TuiPage() {
   return (
     <View class="flex-1 p-2" style={{ backgroundColor: tok("background") }}>
       <View class="flex-row gap-6 pb-2 border-b border-border">
-        <Text class="font-bold text-foreground">doit</Text>
+        <View class="flex-row items-center gap-1">
+          <Symbol icon={ICONS.check} size={13} label="doit" class="text-primary" />
+          <Text class="font-bold text-foreground">doit</Text>
+        </View>
         {PAGES.map((p) => (
           <Text
             role="button" onPress={() => page.set(p)}
@@ -57,15 +73,64 @@ export function TuiPage() {
       </If>
 
       <If when={page() === "calendar"}>
-        <View class="gap-1 pt-2">
-          <Text class="text-sm text-foreground">月历 · 2026年11月</Text>
-          <Text class="text-xs text-muted-foreground">日 一 二 三 四 五 六</Text>
-          <Text class="text-xs text-foreground"> 1  2  3  4  5  6  7</Text>
-          <Text class="text-xs text-foreground"> 8  9 10 11 12 13 14</Text>
-          <Text class="text-xs text-foreground">15 16 17 18 19 20 21</Text>
-          <Text class="text-xs text-muted-foreground">22 23 24 25 26 27 28</Text>
-          <Text class="text-xs text-muted-foreground">────────────────</Text>
-          <Text class="text-xs text-foreground">完成记录：收集各部门数据 · 预约周末体检</Text>
+        <View class="gap-2 pt-2">
+          <Calendar
+            value={selDate()}
+            onChange={({ value }) => selDate.set(typeof value === "string" ? value : null)}
+            firstDayOfWeek={0}
+            previousAccessibilityLabel="上个月"
+            nextAccessibilityLabel="下个月"
+            class="w-full gap-1"
+            headerClass="flex-row items-center justify-between"
+            bodyClass="gap-0.5"
+            rowClass="flex-row justify-between"
+            itemClass="w-7 items-center justify-center text-xs data-outside:text-muted-foreground selected:bg-primary selected:text-primary-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            renderItem={(item) => {
+              if (item.kind === "day") {
+                const has = completedDates().has((item.date ?? "").slice(0, 10));
+                return (
+                  <View class="items-center justify-center">
+                    <Text class="text-xs">{`${item.value}${has ? "·" : " "}`}</Text>
+                  </View>
+                );
+              }
+              if (item.kind === "weekday") {
+                return <Text class="text-[11px] text-muted-foreground">{WEEKDAYS[item.value]}</Text>;
+              }
+              if (item.kind === "monthToggle") {
+                return <Text class="text-sm font-semibold text-foreground">{MONTHS[item.value - 1]}</Text>;
+              }
+              if (item.kind === "yearToggle") {
+                return <Text class="text-sm font-semibold text-foreground">{String(item.value)}</Text>;
+              }
+              if (item.kind === "month") {
+                return <Text class="text-sm text-foreground">{MONTHS[item.value - 1]}</Text>;
+              }
+              if (item.kind === "year") {
+                return <Text class="text-sm text-foreground">{String(item.value)}</Text>;
+              }
+              return (
+                <Symbol
+                  icon={item.kind === "previous" ? ICONS.chevronLeft : ICONS.chevronRight}
+                  size={12}
+                  class="text-muted-foreground"
+                />
+              );
+            }}
+          />
+          <View class="gap-0.5">
+            <Text class="text-xs text-foreground">{`${dateLabel(selDate())} 完成（${liveTasks().filter(
+              (t) => t.done && t.completedAt && dateKey(new Date(t.completedAt)) === selDate(),
+            ).length}）`}</Text>
+            {liveTasks()
+              .filter((t) => t.done && t.completedAt && dateKey(new Date(t.completedAt)) === selDate())
+              .map((t) => (
+                <View class="flex-row items-center gap-1.5">
+                  <View class="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: categoryColorValue(t.category) }} />
+                  <Text class="text-xs text-muted-foreground">{t.title}</Text>
+                </View>
+              ))}
+          </View>
         </View>
       </If>
 

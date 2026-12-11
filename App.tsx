@@ -35,7 +35,7 @@ function TopBar() {
       <View class={`h-full w-full flex-row items-center gap-6 ${GUTTER_DESKTOP}`}>
         <View class="flex-row items-center gap-2">
           <View class="w-8 h-8 rounded-lg bg-primary items-center justify-center">
-            <Text class="text-base font-bold text-primary-foreground">d</Text>
+            <Symbol icon={ICONS.check} size={18} label="doit" class="text-primary-foreground" />
           </View>
           <Text class="text-base font-bold text-foreground">doit</Text>
         </View>
