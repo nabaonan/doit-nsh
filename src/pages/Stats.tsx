@@ -136,10 +136,17 @@ export function StatsPage() {
           onChange={(v) => statsRange.set(v)}
           options={[{ key: "week", label: "近一周" }, { key: "month", label: "近一月" }, { key: "year", label: "近一年" }]}
         />
-        {/* 宽屏并排、窄屏堆叠：官方 horizontalSizeClass（≥600pt 为 regular）是响应式的 */}
-        <View class={isWide() ? "flex-row gap-4" : "gap-4"}>
-          <View class={isWide() ? "flex-1 min-w-0" : ""}><Card title="完成热力图"><Heatmap weeks={weeks()} /></Card></View>
-          <View class={isWide() ? "w-[320px]" : ""}><Card title="分类占比"><CategoryDonut /></Card></View>
+        {/* 宽屏并排、窄屏堆叠：官方 horizontalSizeClass（≥600pt 为 regular）是响应式的。
+            两列都做 flex-col + 卡片 flex-1，让并排卡片等高对齐。 */}
+        <View class={isWide() ? "flex-row gap-4 items-stretch" : "gap-4"}>
+          <View class={isWide() ? "flex-1 min-w-0 flex-col" : ""}>
+            <Card class="flex-1" title="完成热力图">
+              <View class="flex-1 justify-center"><Heatmap weeks={weeks()} /></View>
+            </Card>
+          </View>
+          <View class={isWide() ? "w-[320px] flex-col" : ""}>
+            <Card class="flex-1" title="分类占比"><CategoryDonut /></Card>
+          </View>
         </View>
         <Card title="完成趋势"><Trend /></Card>
         <View class="flex-row items-center gap-2">
