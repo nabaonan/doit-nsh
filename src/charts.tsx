@@ -3,7 +3,7 @@
 // - LineChart：Plot + Line，悬停竖线 + 数据点 + 气泡，都由 Plot 原生管
 // 划过时不会再出现一个突兀的圆圈：抬起/变淡是官方 Pie 的 hoverLift / hoverDim
 import { signal, Text, View } from "nsh";
-import { Grid, Line, Pie, Plot } from "nsh/base/plot";
+import { Grid, Line, Pie, Plot, PlotAxis } from "nsh/base/plot";
 import { tok } from "./model";
 
 const TIP = "rounded-md border border-border bg-popover px-2 py-1 shadow-md transition-opacity";
@@ -99,13 +99,16 @@ export function LineChart(props: { data: () => Point[]; height?: number }) {
   const maxY = () => Math.max(1, ...points().map((p) => p.value));
 
   return (
-    <View class="w-full" style={{ height }} accessibilityLabel="完成趋势折线图">
+    <View class="relative w-full" style={{ height }} accessibilityLabel="完成趋势折线图">
+      {/* 左侧留出数量刻度、底部留出时间刻度的位置：PlotAxis 的标签就落在这两片 margin 里 */}
+      <Text class="absolute left-0 top-0 text-[10px] text-muted-foreground">数量</Text>
       <Plot
         data={points()}
         y={(d) => d.value}
         xScale={{ type: "point" }}
         yScale={{ type: "linear", domain: [0, maxY()] }}
-        class="w-full h-full"
+        class="ml-10 mb-8 w-full"
+        style={{ height: Math.max(120, height - 36) }}
         accessibilityLabel="完成趋势"
         colorScale={{ type: "ordinal", domain: ["done"], range: [tok("primary")] }}
         crossLineClass="w-px bg-border"
@@ -131,7 +134,26 @@ export function LineChart(props: { data: () => Point[]; height?: number }) {
           class="stroke-[2.5]"
           hoverDotClass="size-3 rounded-full bg-primary border-2 border-background"
         />
+        {/* 纵轴：完成数量 */}
+        <PlotAxis
+          placement="left"
+          ticks={4}
+          format={(v: number) => String(Math.round(v))}
+          labelClass="w-10 pr-2 text-right text-[10px] tabular-nums text-muted-foreground"
+          tickClass="w-1 h-px bg-border"
+          lineClass="w-px h-full bg-border"
+        />
+        {/* 横轴：时间（point 刻度给的是行下标，从数据里取出日期 / 月份标签） */}
+        <PlotAxis
+          placement="bottom"
+          ticks={6}
+          format={(i: number) => points()[i]?.label ?? ""}
+          labelClass="pt-1.5 text-[10px] text-muted-foreground"
+          tickClass="h-1 w-px bg-border"
+          lineClass="h-px w-full bg-border"
+        />
       </Plot>
+      <Text class="absolute bottom-0 right-0 text-[10px] text-muted-foreground">时间</Text>
     </View>
   );
 }
