@@ -24,7 +24,8 @@ function levelOf(count: number, max: number): number {
 }
 
 // 所有格子都渲染：无完成 / 未来的日子用淡色方块，悬停提示与环形图一致
-function HeatCellView(props: { cell: () => HeatCell; max: () => number; size: number; radius: number }) {
+// fluid=true 时宽度撑满父容器（flex-1），用 aspectRatio 保持正方形——年视图靠它铺满卡片宽度
+function HeatCellView(props: { cell: () => HeatCell; max: () => number; size?: number; radius: number; fluid?: boolean }) {
   const c = () => props.cell();
   const lv = () => levelOf(c().count, props.max());
   const label = () => {
@@ -36,7 +37,10 @@ function HeatCellView(props: { cell: () => HeatCell; max: () => number; size: nu
     <View
       accessibilityLabel={`${c().key} 完成 ${c().count} 项`}
       style={{
-        width: props.size, height: props.size, borderRadius: props.radius,
+        ...(props.fluid
+          ? { width: "100%", aspectRatio: 1 }
+          : { width: props.size, height: props.size }),
+        borderRadius: props.radius,
         backgroundColor: tok("primary"), opacity: opacity(),
       }}
       tooltip={
@@ -101,8 +105,7 @@ function Heatmap(props: { rows: () => HeatCell[][] }) {
 
 // ---------- 当年：GitHub 贡献图风格，横轴按周（顶部标月份），纵轴星期（7 行） ----------
 // periodHeatmap("year") 是「每周一行 × 7 天」，转置成「每个星期一行 × 每周一格」
-const YEAR_GAP = 1;
-const YEAR_SIZE = 7;
+const YEAR_GAP = 3;
 const YEAR_RADIUS = 2;
 const WEEK_LABEL_W = 13;
 
@@ -131,10 +134,9 @@ function YearHeatmap(props: { weeks: () => HeatCell[][] }) {
     });
     return out;
   };
-  const totalW = () => WEEK_LABEL_W + weeks().length * (YEAR_SIZE + YEAR_GAP);
   return (
-    <View class="gap-2 items-center" style={{ width: totalW() }}>
-      <View class="flex-row" style={{ width: totalW() }}>
+    <View class="gap-2 w-full">
+      <View class="flex-row">
         <View style={{ width: WEEK_LABEL_W }} />
         <View class="flex-1 flex-row justify-between">
           {months().map((m) => (
@@ -142,15 +144,19 @@ function YearHeatmap(props: { weeks: () => HeatCell[][] }) {
           ))}
         </View>
       </View>
-      <View style={{ gap: YEAR_GAP }}>
+      <View class="w-full" style={{ gap: YEAR_GAP }}>
         <Each of={grid()} key="index">
           {(r) => (
-            <View class="flex-row" style={{ gap: YEAR_GAP }}>
-              <Text class="text-[9px] text-muted-foreground" style={{ width: WEEK_LABEL_W, height: YEAR_SIZE }}>
+            <View class="flex-row items-center" style={{ gap: YEAR_GAP }}>
+              <Text class="shrink-0 text-[9px] text-muted-foreground" style={{ width: WEEK_LABEL_W }}>
                 {r().wd}
               </Text>
               <Each of={r().cells} key="index">
-                {(cell) => <HeatCellView cell={cell} max={max} size={YEAR_SIZE} radius={YEAR_RADIUS} />}
+                {(cell) => (
+                  <View class="flex-1 min-w-0">
+                    <HeatCellView cell={cell} max={max} radius={YEAR_RADIUS} fluid />
+                  </View>
+                )}
               </Each>
             </View>
           )}
@@ -209,7 +215,7 @@ export function StatsPage() {
         <View class={isWide() ? "flex-row gap-4 items-stretch" : "gap-4"}>
           <View class={isWide() ? "flex-1 min-w-0 flex-col" : ""}>
             <Card class="flex-1" title="完成热力图">
-              <View class="flex-1 justify-center">
+              <View class={statsRange() === "year" ? "w-full" : "flex-1 justify-center"}>
                 <If when={statsRange() === "year"}>
                   <YearHeatmap weeks={() => periodHeatmap("year")} />
                 </If>
