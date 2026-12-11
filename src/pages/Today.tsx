@@ -2,7 +2,7 @@
 import type { JSX } from "nsh";
 import { Scroll, signal, Text, View } from "nsh";
 import {
-  Checkbox, ContextMenu, Dialog, Input, MenuItem, MenuSeparator, Select, Sheet, Submenu,
+  Checkbox, Collapsible, ContextMenu, Dialog, Input, MenuItem, MenuSeparator, Select, Sheet, Submenu,
 } from "nsh/base";
 import { platform } from "nsh";
 import {
@@ -155,12 +155,6 @@ function saveCategory() {
 function TaskCard(props: { uid: string; depth: number }) {
   const t = () => taskByUid(props.uid) ?? FALLBACK_TASK;
   const kids = () => childrenOf(props.uid).filter(isTodayTask);
-  const pg = () => {
-    const k = kids();
-    if (!k.length) return { done: t().done ? 1 : 0, total: t().done ? 1 : 0, pct: t().done ? 100 : 0 };
-    const done = k.filter((x) => x.done).length;
-    return { done, total: k.length, pct: Math.round((done / k.length) * 100) };
-  };
   const hasKids = () => kids().length > 0;
   const isPhone = platform.desktop === false;
 
@@ -169,7 +163,7 @@ function TaskCard(props: { uid: string; depth: number }) {
       class={`rounded-(--radius) border bg-card px-3 py-2.5 flex-row items-center gap-3 active:opacity-80 ${
         inlineEditUid() === props.uid && !isPhone ? "border-primary" : "border-border"
       }`}
-      style={{ marginLeft: props.depth * (isPhone ? 14 : 26) }}
+      style={{ marginLeft: props.depth * (isPhone ? 14 : 26), minHeight: 52 }}
     >
       <Checkbox
         checked={t().done}
@@ -206,16 +200,13 @@ function TaskCard(props: { uid: string; depth: number }) {
           </Text>
         </If>
       </View>
-      {/* 右侧：分类、优先级、子任务数、进度环、折叠 */}
+      {/* 右侧：分类、优先级、折叠（进度环已去掉，父子任务保持等高） */}
       <View class="flex-row items-center gap-2.5 shrink-0 pr-0.5">
         <View class="flex-row items-center gap-1.5">
           <View class="w-2 h-2 rounded-full" style={{ backgroundColor: categoryColorValue(t().category) }} />
           <Text class="text-[11px] text-muted-foreground">{t().category}</Text>
         </View>
         <PriorityBadge priority={t().priority} />
-        <If when={hasKids()}>
-          <Ring pct={pg().pct} size={44} />
-        </If>
         <If when={hasKids()}>
           <View
             role="button" accessibilityLabel="展开收起"
@@ -301,10 +292,17 @@ function TaskCard(props: { uid: string; depth: number }) {
       <If when={inlineParent() === props.uid}>
         <InlineAddCard uid={props.uid} depth={props.depth + 1} />
       </If>
-      <If when={hasKids() && !t().collapsed}>
-        <View class="gap-2">
-          <Each of={kids()}>{(kid) => <TaskCard uid={kid().uid} depth={props.depth + 1} />}</Each>
-        </View>
+      <If when={hasKids()}>
+        <Collapsible
+          open={!t().collapsed}
+          reveal
+          revealSpring={{ stiffness: 380, damping: 34, mass: 0.9 }}
+          content={
+            <View class="gap-2">
+              <Each of={kids()}>{(kid) => <TaskCard uid={kid().uid} depth={props.depth + 1} />}</Each>
+            </View>
+          }
+        />
       </If>
     </View>
   );
