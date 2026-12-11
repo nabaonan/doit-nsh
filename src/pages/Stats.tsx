@@ -9,9 +9,10 @@ import {
 } from "../model";
 import { Card, CONTENT_DESKTOP, CONTENT_PHONE, isWide, Segmented } from "../ui";
 
-const TIP = "rounded-md border border-border bg-popover px-2 py-1 shadow-md";
-// 单一绿色由浅到深：同一枚主色，只改不透明度，深浅即多少
-const GREEN_STEPS = [0.10, 0.30, 0.50, 0.72, 1];
+const TIP = "rounded-lg border border-border bg-popover px-2.5 py-1 shadow-lg transition-opacity";
+// 同一枚主色，只改不透明度：0 级是很淡的底色（没有完成也保留方块），往逐级加深
+const GREEN_STEPS = [0.11, 0.30, 0.50, 0.72, 1];
+const FUTURE_OPACITY = 0.05; // 周期外 / 尚未到来的日子：比空格更淡，但仍有方块
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
 interface HeatCell { key: string; count: number; future: boolean }
@@ -22,32 +23,24 @@ function levelOf(count: number, max: number): number {
   return Math.min(4, Math.max(1, Math.ceil(r * 4)));
 }
 
-// ---------- 热力图：横轴星期（日→六），纵轴周；格子恒为正方形、圆角 ----------
-// 边长 = min(卡片可用高度 ÷ 行数, 上限)：行数少时尽量撑满卡片高度，行数多（当年）则缩小；
-// 当年 53 行时会小于可读下限，此时保持下限并在卡内垂直滚动，格子始终是正方形。
-const GRID_H = 232; // 与并排的分类占比卡内容高度相当
-const CELL_MAX = 64;
-const CELL_MIN = 13; // 周六日视图下仍能看清的最小边长
-const GRID_GAP = 2;
-
-function HeatCellView(props: { cell: () => HeatCell; max: () => number; size: number }) {
+// 所有格子都渲染：无完成 / 未来的日子用淡色方块，悬停提示与环形图一致
+function HeatCellView(props: { cell: () => HeatCell; max: () => number; size: number; radius: number }) {
   const c = () => props.cell();
   const lv = () => levelOf(c().count, props.max());
   const label = () => {
     const p = c().key.split("-");
     return `${Number(p[1])}月${Number(p[2])}日`;
   };
+  const opacity = () => (c().future ? FUTURE_OPACITY : GREEN_STEPS[lv()]);
   return (
     <View
-      class="rounded-md"
       accessibilityLabel={`${c().key} 完成 ${c().count} 项`}
       style={{
-        width: props.size, height: props.size,
-        backgroundColor: tok("primary"),
-        opacity: c().future ? 0 : GREEN_STEPS[lv()],
+        width: props.size, height: props.size, borderRadius: props.radius,
+        backgroundColor: tok("primary"), opacity: opacity(),
       }}
       tooltip={
-        <Tooltip placement="right" offset={6} class={TIP}>
+        <Tooltip placement="top" offset={6} delay={200} class={TIP}>
           <Text class="text-[11px] text-popover-foreground">
             {`${label()} · 完成 ${c().count} 项`}
           </Text>
@@ -57,38 +50,113 @@ function HeatCellView(props: { cell: () => HeatCell; max: () => number; size: nu
   );
 }
 
+function Legend() {
+  return (
+    <View class="flex-row items-center gap-1.5 pt-1">
+      <Text class="text-[10px] text-muted-foreground">少</Text>
+      {[FUTURE_OPACITY, ...GREEN_STEPS].map((o, i) => (
+        <View class="rounded-[3px]" style={{ width: 11, height: 11, backgroundColor: tok("primary"), opacity: o }} />
+      ))}
+      <Text class="text-[10px] text-muted-foreground">多</Text>
+    </View>
+  );
+}
+
+// ---------- 当周 / 当月：横轴星期（日→六），纵轴周；格子为正方形，边长受卡片高度限制 ----------
+const GRID_H = 232;
+const CELL_MAX = 48;
+const CELL_MIN = 14;
+const GAP = 6; // 格子间距：比原来宽松
+const RADIUS = 9; // 圆角：格子明显圆润
+
 function Heatmap(props: { rows: () => HeatCell[][] }) {
   const rows = () => props.rows();
   const max = () => Math.max(1, ...rows().reduce((a, row) => a.concat(row), [] as HeatCell[]).map((c) => c.count));
   const size = () => {
     const r = Math.max(1, rows().length);
-    return Math.max(CELL_MIN, Math.min(CELL_MAX, Math.floor((GRID_H - GRID_GAP * (r - 1)) / r)));
+    return Math.max(CELL_MIN, Math.min(CELL_MAX, Math.floor((GRID_H - GAP * (r - 1)) / r)));
   };
   return (
     <View class="gap-2 items-center">
-      <View class="flex-row justify-center" style={{ gap: GRID_GAP }}>
+      <View class="flex-row justify-center" style={{ gap: GAP }}>
         {WEEKDAYS.map((d) => (
           <Text class="text-[10px] text-muted-foreground text-center" style={{ width: size() }}>{d}</Text>
         ))}
       </View>
-      <View style={{ gap: GRID_GAP }}>
+      <View style={{ gap: GAP }}>
         <Each of={rows()} key="index">
           {(row) => (
-            <View class="flex-row" style={{ gap: GRID_GAP }}>
+            <View class="flex-row" style={{ gap: GAP }}>
               <Each of={row()} key="index">
-                {(cell) => <HeatCellView cell={cell} max={max} size={size()} />}
+                {(cell) => <HeatCellView cell={cell} max={max} size={size()} radius={RADIUS} />}
               </Each>
             </View>
           )}
         </Each>
       </View>
-      <View class="flex-row items-center gap-1 pt-1">
-        <Text class="text-[10px] text-muted-foreground">少</Text>
-        {GREEN_STEPS.map((o, i) => (
-          <View class="rounded-[3px]" style={{ width: 11, height: 11, backgroundColor: tok("primary"), opacity: o }} />
-        ))}
-        <Text class="text-[10px] text-muted-foreground">多</Text>
+      <Legend />
+    </View>
+  );
+}
+
+// ---------- 当年：GitHub 贡献图风格，横轴按周（顶部标月份），纵轴星期（7 行） ----------
+// periodHeatmap("year") 是「每周一行 × 7 天」，转置成「每个星期一行 × 每周一格」
+const YEAR_GAP = 1;
+const YEAR_SIZE = 7;
+const YEAR_RADIUS = 2;
+const WEEK_LABEL_W = 13;
+
+function YearHeatmap(props: { weeks: () => HeatCell[][] }) {
+  const weeks = () => props.weeks();
+  const max = () => Math.max(1, ...weeks().reduce((a, row) => a.concat(row), [] as HeatCell[]).map((c) => c.count));
+  // 7 行（日→六），每行按周取同一星期几的格子：一行是一条横向的时间轴
+  const grid = (): { wd: string; cells: HeatCell[] }[] => {
+    const out: { wd: string; cells: HeatCell[] }[] = [];
+    WEEKDAYS.forEach((wd, i) => {
+      const row: HeatCell[] = [];
+      weeks().forEach((w) => row.push(w[i]));
+      out.push({ wd, cells: row });
+    });
+    return out;
+  };
+  // 月份标签按 12 个月均匀排布在整条时间轴上方（用每周周四判定归属月份）
+  const months = (): string[] => {
+    const out: string[] = [];
+    let last = -1;
+    weeks().forEach((w) => {
+      const mid = w[3];
+      if (!mid || !mid.key) return;
+      const m = Number(mid.key.slice(5, 7));
+      if (m !== last) { out.push(`${m}月`); last = m; }
+    });
+    return out;
+  };
+  const totalW = () => WEEK_LABEL_W + weeks().length * (YEAR_SIZE + YEAR_GAP);
+  return (
+    <View class="gap-2 items-center" style={{ width: totalW() }}>
+      <View class="flex-row" style={{ width: totalW() }}>
+        <View style={{ width: WEEK_LABEL_W }} />
+        <View class="flex-1 flex-row justify-between">
+          {months().map((m) => (
+            <Text class="shrink-0 text-[9px] text-muted-foreground">{m}</Text>
+          ))}
+        </View>
       </View>
+      <View style={{ gap: YEAR_GAP }}>
+        <Each of={grid()} key="index">
+          {(r) => (
+            <View class="flex-row" style={{ gap: YEAR_GAP }}>
+              <Text class="text-[9px] text-muted-foreground" style={{ width: WEEK_LABEL_W, height: YEAR_SIZE }}>
+                {r().wd}
+              </Text>
+              <Each of={r().cells} key="index">
+                {(cell) => <HeatCellView cell={cell} max={max} size={YEAR_SIZE} radius={YEAR_RADIUS} />}
+              </Each>
+            </View>
+          )}
+        </Each>
+      </View>
+      <Legend />
     </View>
   );
 }
@@ -141,12 +209,14 @@ export function StatsPage() {
         <View class={isWide() ? "flex-row gap-4 items-stretch" : "gap-4"}>
           <View class={isWide() ? "flex-1 min-w-0 flex-col" : ""}>
             <Card class="flex-1" title="完成热力图">
-              {/* 当年格子行多，限高并在卡内滚动；当周/当月内容不足则居中显示 */}
-      <Scroll class="flex-1" style={{ maxHeight: GRID_H + 40 }}>
-        <View class="justify-center" style={{ minHeight: GRID_H + 40 }}>
-          <Heatmap rows={() => periodHeatmap(statsRange())} />
-        </View>
-      </Scroll>
+              <View class="flex-1 justify-center">
+                <If when={statsRange() === "year"}>
+                  <YearHeatmap weeks={() => periodHeatmap("year")} />
+                </If>
+                <If when={statsRange() !== "year"}>
+                  <Heatmap rows={() => periodHeatmap(statsRange())} />
+                </If>
+              </View>
             </Card>
           </View>
           <View class={isWide() ? "flex-1 min-w-0 flex-col" : ""}>
