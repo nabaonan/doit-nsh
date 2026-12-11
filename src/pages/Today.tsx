@@ -166,7 +166,9 @@ function TaskCard(props: { uid: string; depth: number }) {
 
   const card = (
     <View
-      class="rounded-(--radius) border border-border bg-card px-3 py-2.5 flex-row items-center gap-3 active:opacity-80"
+      class={`rounded-(--radius) border bg-card px-3 py-2.5 flex-row items-center gap-3 active:opacity-80 ${
+        inlineEditUid() === props.uid && !isPhone ? "border-primary" : "border-border"
+      }`}
       style={{ marginLeft: props.depth * (isPhone ? 14 : 26) }}
     >
       <Checkbox
@@ -189,7 +191,7 @@ function TaskCard(props: { uid: string; depth: number }) {
             accessibilityLabel="行内编辑待办"
             autoFocus
             selectTextOnFocus
-            class="h-8 w-full rounded-md border border-primary bg-background px-2 text-[15px] font-semibold text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-[15px] font-semibold text-foreground focus-visible:border-input focus-visible:ring-0"
           />
         </If>
         <If when={inlineEditUid() !== props.uid || isPhone}>
