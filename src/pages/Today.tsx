@@ -333,7 +333,7 @@ function InlineAddCard(props: { uid: string; depth: number }) {
           placeholder="添加子任务…"
           returnKeyType="done"
           accessibilityLabel="添加子任务"
-          class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-input focus-visible:ring-0"
         />
       </View>
       {/* 子任务与父任务同分类，这里只显示继承来的分类，不可选 */}
@@ -470,7 +470,8 @@ function CategorySelect(props: { value: string; onChange: (c: string) => void; w
 
 function QuickAdd() {
   return (
-    <View class="flex-row items-center gap-2 rounded-(--radius) border border-input bg-card px-3 py-2">
+    // 只高亮最外层容器，内部输入框不再画聚焦光环
+    <View class="flex-row items-center gap-2 rounded-(--radius) border border-primary bg-card px-3 py-2">
       <PrioritySelect value={quickPrio()} onChange={(p) => quickPrio.set(p)} />
       <View class="flex-1 min-w-0">
         <QuickInput
@@ -498,7 +499,7 @@ function QuickInput(props: { value: string; onChange: (v: string) => void; onSub
       placeholder={props.placeholder}
       accessibilityLabel={props.accessibilityLabel}
       returnKeyType="done"
-      class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-input focus-visible:ring-0"
     />
   );
 }
