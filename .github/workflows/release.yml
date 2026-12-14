@@ -24,7 +24,8 @@ jobs:
   build:
     name: Build ${{ matrix.os }} (${{ matrix.target }})
     # 每个平台用各自的 runner：nsh 的 Windows / Linux runner 按构建机器生成，不能交叉打包。
-    # TSX 代码用预编译运行时，不需要 Rust 工具链；linker component 由 setup-nsh 预装后再下载。
+    # TSX 应用本身用预编译运行时，但本项目依赖 nsh-icon（带 Rust 代码），打包会编译 runner：
+    # Linux 因此必须有 GTK4 / glib 的开发库，否则 glib-sys 的 pkg-config 会找不到 glib-2.0。
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -49,6 +50,15 @@ jobs:
 
       - name: Version info
         run: nsh --version
+
+      # 本项目依赖 nsh-icon（Rust 组件），Linux 打包会编译 runner，
+      # 需要 GTK4 / Pango / WebKitGTK 6.0 及其 glib 开发文件（提供 glib-2.0.pc）。
+      - name: Install Linux build deps
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev libglib2.0-dev pkg-config clang
 
       # 打包前先过一遍类型检查与测试（截图回归需要真实窗口，CI 无头跳过）。
       - name: Check
