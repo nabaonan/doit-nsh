@@ -16,9 +16,9 @@ on:
 permissions:
   contents: write
 
-# 固定 CLI 版本：本项目声明 nsh >=0.7，本机 0.7.2 已验证三端打包流程。
+# 固定 CLI 版本：本机已升级到 0.9.0，check/test/截图回归均在该版本验证通过。
 env:
-  NSH_VERSION: "0.7.2"
+  NSH_VERSION: "0.9.0"
 
 jobs:
   build:
