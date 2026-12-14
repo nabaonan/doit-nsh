@@ -147,9 +147,9 @@ if [[ $NO_PUSH -eq 1 ]]; then
   echo "完成（未推送）。手动推送以触发云端构建："
   echo "  git push origin $BRANCH && git push origin $TAG"
 else
-  echo "→ 推送 $BRANCH 与 $TAG，触发云端构建"
+  echo "→ 推送 ${BRANCH} 与 ${TAG}，触发云端构建"
   git push origin "$BRANCH"
   git push origin "$TAG"
 fi
 
-echo "✓ 已发版 $TAG。三桌面端构建进度见 GitHub Actions。"
+echo "✓ 已发版 ${TAG}。三桌面端构建进度见 GitHub Actions。"
