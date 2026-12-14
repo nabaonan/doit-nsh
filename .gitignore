@@ -2,3 +2,5 @@
 target/
 # Rust 构建缓存：nshm 带 Rust 源码时用 CARGO_TARGET_DIR 指到项目内，避免 ~/.nsh/target 的沙箱问题
 .rust-target/
+# 本地三desktop构建产物（CI 产物走 GitHub Release）
+.build/
