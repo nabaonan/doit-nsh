@@ -1,8 +1,8 @@
 {
   "name": "doit",
   "id": "com.nabaonan.doit",
-  "version": "1.0.2",
-  "build": 3,
+  "version": "1.0.3",
+  "build": 4,
   "nsh": ">=0.7",
   "theme": "theme.json",
   "window": {
