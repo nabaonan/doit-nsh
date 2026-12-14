@@ -158,6 +158,15 @@ function TaskCard(props: { uid: string; depth: number }) {
   const hasKids = () => kids().length > 0;
   const isPhone = platform.desktop === false;
 
+  // 勾选框：有子任务的父任务只读，状态跟着子任务走（全完成打勾 / 部分完成半选 / 没完成留空）
+  // 用全部子任务推导，而不是 todayKids：已完成但不在今天的那几个也得算进去，
+  // 否则子任务做完后父任务会突然变成「可勾选」，和“取决于子任务”矛盾。
+  const allKids = () => childrenOf(props.uid);
+  const hasAnyKid = () => allKids().length > 0;
+  const kidDone = () => allKids().filter((k) => k.done).length;
+  const checkChecked = () => hasAnyKid() ? (kidDone() > 0 && kidDone() === allKids().length) : t().done;
+  const checkMixed = () => hasAnyKid() && kidDone() > 0 && kidDone() < allKids().length;
+
   const card = (
     <View
       class={`rounded-(--radius) border bg-card px-3 py-2.5 flex-row items-center gap-3 active:opacity-80 ${
@@ -165,12 +174,24 @@ function TaskCard(props: { uid: string; depth: number }) {
       }`}
       style={{ marginLeft: props.depth * (isPhone ? 14 : 26), minHeight: 52 }}
     >
+      {/* 有子任务的父任务 = 只读汇总（淡、不可点）；子任务 = 真能勾的框（清晰的边） */}
       <Checkbox
-        checked={t().done}
-        disabled={hasKids()}
+        checked={checkChecked()}
+        indeterminate={checkMixed()}
+        disabled={hasAnyKid()}
         onChange={() => toggleTask(props.uid)}
-        indicatorClass="size-5 items-center justify-center rounded-md border-2 border-border transition-colors checked:border-primary checked:bg-primary disabled:border-muted-foreground/40"
-        indicator={<If when={t().done}><Symbol icon={ICONS.check} size={12} class="text-primary-foreground" /></If>}
+        accessibilityLabel={hasAnyKid() ? `${t().title} 由子任务决定` : `勾选 ${t().title}`}
+        indicatorClass="size-5 items-center justify-center rounded-md border-2 border-muted-foreground transition-colors checked:border-primary checked:bg-primary indeterminate:border-primary indeterminate:bg-primary disabled:border-border disabled:opacity-60"
+        indicator={
+          <>
+            <If when={checkChecked()}>
+              <Symbol icon={ICONS.check} size={12} class="text-primary-foreground" />
+            </If>
+            <If when={checkMixed()}>
+              <View class="h-0.5 w-2.5 rounded-full bg-primary-foreground" />
+            </If>
+          </>
+        }
       />
       {/* 左侧只有标题：桌面右键编辑时原地变成输入框，未编辑时垂直居中、字号放大 */}
       <View class="flex-1 min-w-0 justify-center" onPress={() => hasKids() && toggleCollapse(props.uid)}>

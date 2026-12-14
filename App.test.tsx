@@ -15,6 +15,24 @@ test("手机 FAB 与新待办入口可达", async () => {
   expect(app.texts()).toContain("添加待办");
 });
 
+test("父子任务勾选框：父任务只读、子任务可点", async () => {
+  const app = await open("./App.tsx", { platform: "macos" });
+
+  // 父任务的勾选是子任务的汇总（只读），子任务才是真正能勾的
+  const parent = app.accessibility("label:收集各部门数据 由子任务决定");
+  expect(parent?.disabled).toBe(true);
+  const child = app.accessibility("label:勾选 列出核心要点");
+  expect(child?.disabled).toBe(false);
+  expect(child?.checked).toBe("false");
+
+  // 勾一个子任务：子任务勾上，父任务变成半选（mixed）但仍只读
+  await app.press("label:勾选 列出核心要点");
+  expect(app.accessibility("label:勾选 列出核心要点")?.checked).toBe("true");
+  const parentAfter = app.accessibility("label:收集各部门数据 由子任务决定");
+  expect(parentAfter?.disabled).toBe(true);
+  expect(parentAfter?.checked).toBe("mixed");
+});
+
 test("桌面外壳顶栏导航可用", async () => {
   const app = await open("./App.tsx", { platform: "macos" });
   expect(app.texts()).toContain("统计");
