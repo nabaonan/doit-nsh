@@ -1,0 +1,120 @@
+name: Release
+
+# 发版：本地 scripts/release.sh 打 tag 推上来 → 三平台各自打包 → 汇总到 GitHub Release。
+# 也可以手动触发（workflow_dispatch）只构建、不发布。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "同时创建 GitHub Release（默认 false，仅构建）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# 固定 CLI 版本：本项目声明 nsh >=0.7，本机 0.7.2 已验证三端打包流程。
+env:
+  NSH_VERSION: "0.7.2"
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }} (${{ matrix.target }})
+    # 每个平台用各自的 runner：nsh 的 Windows / Linux runner 按构建机器生成，不能交叉打包。
+    # TSX 代码用预编译运行时，不需要 Rust 工具链；linker component 由 setup-nsh 预装后再下载。
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14          # Apple silicon；用户若需要 Intel 版可加 macos-13
+            target: macos
+            artifact: doit-macos
+          - os: windows-latest
+            target: windows
+            artifact: doit-windows
+          - os: ubuntu-24.04      # glibc 2.39 / GTK 4.14，满足运行时要求
+            target: linux
+            artifact: doit-linux
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nsh ${{ env.NSH_VERSION }}
+        uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_VERSION }}
+
+      - name: Version info
+        run: nsh --version
+
+      # 打包前先过一遍类型检查与测试（截图回归需要真实窗口，CI 无头跳过）。
+      - name: Check
+        run: nsh check App.tsx
+
+      - name: Test
+        run: nsh test
+
+      # Windows 的 exe 图标内嵌只在本机生效，CI 上用默认图标（不影响运行）。
+      # 想用自定义图标，把 1024x1024 的 icon.png 放进仓库并在 nsh.json 加 "icon": "icon.png"。
+      - name: Package ${{ matrix.target }}
+        run: nsh package App.tsx --target ${{ matrix.target }} --out dist
+
+      - name: List artifacts
+        shell: bash
+        run: find dist -maxdepth 2 -type f | sort
+
+      - name: Archive macOS
+        if: matrix.target == 'macos'
+        run: ditto -c -k --keepParent dist/doit.app dist/doit-${{ github.ref_name }}-macos.zip
+
+      - name: Archive Windows
+        if: matrix.target == 'windows'
+        shell: bash
+        run: |
+          # nsh 已经产出 doit.zip；再拷一份带 tag 的名字便于 Release 展示
+          cp dist/doit.zip "dist/doit-${GITHUB_REF_NAME}-windows.zip"
+
+      - name: Archive Linux
+        if: matrix.target == 'linux'
+        shell: bash
+        run: |
+          cp dist/doit.tar.gz "dist/doit-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
+
+      - name: Upload ${{ matrix.target }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect files
+        run: |
+          mkdir -p release
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
+          ls -lh release/
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false
