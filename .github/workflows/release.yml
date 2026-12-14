@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15          # Apple silicon arm64；macos-14-arm64 已被 GitHub 弃用（构建报 not supported）
+          - os: macos-15-intel   # Intel x86_64：arm64 runner（macos-14/15）常被 GitHub 判 not supported 或因容量抢不到 runner
             target: macos
             artifact: doit-macos
           - os: windows-latest
