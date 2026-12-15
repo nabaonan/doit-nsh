@@ -5,6 +5,11 @@
   "build": 6,
   "nsh": ">=0.7",
   "theme": "theme.json",
+  "icon": {
+    "macos": "icon-macos.png",
+    "windows": "icon.png",
+    "linux": "icon.png"
+  },
   "window": {
     "title": "doit",
     "defaultSize": {

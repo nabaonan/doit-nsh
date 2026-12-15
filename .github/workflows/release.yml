@@ -31,7 +31,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel   # Intel x86_64：arm64 runner（macos-14/15）常被 GitHub 判 not supported 或因容量抢不到 runner
+          # Intel runner 容量足（arm64 runner 常被判 not supported 或抢不到）；
+          # 在该 runner 上交叉编译 arm64，用 --arch universal 打出一个同时支持 x86_64 + arm64 的 dmg。
+          - os: macos-15-intel
             target: macos
             artifact: doit-macos
           - os: windows-latest
@@ -51,6 +53,12 @@ jobs:
       - name: Version info
         run: nsh --version
 
+      # macOS 用 universal 一次产出 x86_64 + arm64 双架构 app：
+      # Intel runner 自带 x86_64 target，交叉编译 arm64 需补装 aarch64 target。
+      - name: Install macOS universal build target
+        if: matrix.target == 'macos'
+        run: rustup target add aarch64-apple-darwin
+
       # 本项目依赖 nsh-icon（Rust 组件），Linux 打包会编译 runner，
       # 需要 GTK4 / Pango / WebKitGTK 6.0 及其 glib 开发文件（提供 glib-2.0.pc）。
       - name: Install Linux build deps
@@ -67,18 +75,27 @@ jobs:
       - name: Test
         run: nsh test
 
-      # Windows 的 exe 图标内嵌只在本机生效，CI 上用默认图标（不影响运行）。
-      # 想用自定义图标，把 1024x1024 的 icon.png 放进仓库并在 nsh.json 加 "icon": "icon.png"。
+      # 图标由 nsh.json 的 icon 字段提供（icon.png / icon-macos.png），各平台打包自动生效：
+      # macOS 转 AppIcon.icns，Windows 内嵌 exe，Linux 作为 desktop 图标。
+      - name: Package macOS (universal)
+        if: matrix.target == 'macos'
+        run: nsh package App.tsx --target macos --arch universal --out dist
+
       - name: Package ${{ matrix.target }}
+        if: matrix.target != 'macos'
         run: nsh package App.tsx --target ${{ matrix.target }} --out dist
 
       - name: List artifacts
         shell: bash
         run: find dist -maxdepth 2 -type f | sort
 
-      - name: Archive macOS
+      # nsh 不直接产 dmg：用 macOS 自带 hdiutil 把 universal .app 封成压缩 dmg。
+      - name: Archive macOS (dmg)
         if: matrix.target == 'macos'
-        run: ditto -c -k --keepParent dist/doit.app dist/doit-${{ github.ref_name }}-macos.zip
+        run: |
+          hdiutil create -volname doit -srcfolder dist/doit.app -ov -format UDZO \
+            "dist/doit-${GITHUB_REF_NAME}-macos-universal.dmg"
+          hdiutil verify "dist/doit-${GITHUB_REF_NAME}-macos-universal.dmg"
 
       - name: Archive Windows
         if: matrix.target == 'windows'
@@ -98,6 +115,7 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: |
+            dist/*.dmg
             dist/*.zip
             dist/*.tar.gz
           if-no-files-found: error
@@ -118,7 +136,7 @@ jobs:
       - name: Collect files
         run: |
           mkdir -p release
-          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
+          find artifacts -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
           ls -lh release/
 
       - name: Create release
