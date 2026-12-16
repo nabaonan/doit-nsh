@@ -1,6 +1,6 @@
 {
   "name": "doit",
-  "id": "com.nabaonan.doit",
+  "id": "com.doit.app",
   "version": "1.0.6",
   "build": 7,
   "nsh": ">=0.7",

@@ -19,6 +19,7 @@ permissions:
 # 固定 CLI 版本：本机已升级到 0.9.0，check/test/截图回归均在该版本验证通过。
 env:
   NSH_VERSION: "0.9.0"
+  NODE_VERSION: "24"
 
 jobs:
   build:
@@ -44,6 +45,12 @@ jobs:
             artifact: doit-linux
     steps:
       - uses: actions/checkout@v4
+
+      # 构建统一用 Node 24，不再沿用 runner 默认的 Node 20。
+      - name: Use Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Install nsh ${{ env.NSH_VERSION }}
         uses: native-shell/setup-nsh@v1
@@ -127,6 +134,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Use Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
